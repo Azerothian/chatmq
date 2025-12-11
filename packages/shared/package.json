@@ -9,10 +9,16 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./socketcluster": {
+      "types": "./dist/types/socketcluster.d.ts"
     }
   },
+  "files": [
+    "dist"
+  ],
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && cp src/types/socketcluster.d.ts dist/types/",
     "dev": "tsc --watch",
     "lint": "eslint src --ext .ts",
     "lint:fix": "eslint src --ext .ts --fix",
@@ -25,7 +31,8 @@
     "migrate:status": "tsx src/cli/migrate.ts status"
   },
   "dependencies": {
-    "pg": "^8.16.3"
+    "pg": "^8.16.3",
+    "socketcluster-client": "^19.1.1"
   },
   "devDependencies": {
     "@types/node": "^22.19.2",

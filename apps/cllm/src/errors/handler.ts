@@ -2,6 +2,13 @@
 
 import { AppError } from "@chatmq/shared";
 
+// Re-export the shared CircuitBreaker for backwards compatibility
+export {
+  CircuitBreaker,
+  type CircuitState,
+  type CircuitBreakerConfig,
+} from "@chatmq/shared";
+
 /**
  * LLM-specific error codes
  */
@@ -127,9 +134,9 @@ export function isRetryableError(error: unknown): boolean {
       "EAI_AGAIN",
     ];
 
-    return networkErrors.some((code) =>
-      error.message.includes(code) ||
-      ("code" in error && error.code === code)
+    return networkErrors.some(
+      (code) =>
+        error.message.includes(code) || ("code" in error && error.code === code)
     );
   }
 
@@ -139,7 +146,10 @@ export function isRetryableError(error: unknown): boolean {
 /**
  * Parse OpenAI API errors and convert to LLMError
  */
-export function parseOpenAIError(error: unknown, context?: Record<string, unknown>): LLMError {
+export function parseOpenAIError(
+  error: unknown,
+  context?: Record<string, unknown>
+): LLMError {
   if (error instanceof Error) {
     const message = error.message.toLowerCase();
 
@@ -169,12 +179,7 @@ export function parseOpenAIError(error: unknown, context?: Record<string, unknow
 
     // Timeout errors
     if (message.includes("timeout") || message.includes("timed out")) {
-      return new LLMError(
-        LLMErrorCode.TIMEOUT,
-        error.message,
-        true,
-        context
-      );
+      return new LLMError(LLMErrorCode.TIMEOUT, error.message, true, context);
     }
 
     // Invalid request errors
@@ -211,132 +216,5 @@ export function parseOpenAIError(error: unknown, context?: Record<string, unknow
   );
 }
 
-/**
- * Circuit breaker states
- */
-export type CircuitState = "closed" | "open" | "half-open";
-
-/**
- * Circuit breaker configuration
- */
-export interface CircuitBreakerConfig {
-  failureThreshold: number;
-  resetTimeout: number;
-  halfOpenRequests: number;
-}
-
-/**
- * Circuit breaker for preventing cascading failures
- */
-export class CircuitBreaker {
-  private state: CircuitState = "closed";
-  private failureCount = 0;
-  private successCount = 0;
-  private lastFailureTime?: number;
-  private readonly config: CircuitBreakerConfig;
-
-  constructor(config: Partial<CircuitBreakerConfig> = {}) {
-    this.config = {
-      failureThreshold: config.failureThreshold ?? 5,
-      resetTimeout: config.resetTimeout ?? 60000, // 1 minute
-      halfOpenRequests: config.halfOpenRequests ?? 3,
-    };
-  }
-
-  /**
-   * Execute a function with circuit breaker protection
-   */
-  async execute<T>(fn: () => Promise<T>): Promise<T> {
-    // Check if circuit should transition to half-open
-    if (this.state === "open" && this.shouldAttemptReset()) {
-      this.state = "half-open";
-      this.successCount = 0;
-    }
-
-    // Reject if circuit is open
-    if (this.state === "open") {
-      throw new LLMError(
-        LLMErrorCode.CIRCUIT_OPEN,
-        "Circuit breaker is open",
-        true,
-        {
-          failureCount: this.failureCount,
-          lastFailureTime: this.lastFailureTime,
-          resetTimeout: this.config.resetTimeout,
-        }
-      );
-    }
-
-    try {
-      const result = await fn();
-      this.recordSuccess();
-      return result;
-    } catch (error) {
-      this.recordFailure();
-      throw error;
-    }
-  }
-
-  /**
-   * Record a successful execution
-   */
-  recordSuccess(): void {
-    this.failureCount = 0;
-
-    if (this.state === "half-open") {
-      this.successCount++;
-      if (this.successCount >= this.config.halfOpenRequests) {
-        this.state = "closed";
-        this.successCount = 0;
-      }
-    }
-  }
-
-  /**
-   * Record a failed execution
-   */
-  recordFailure(): void {
-    this.failureCount++;
-    this.lastFailureTime = Date.now();
-
-    if (this.failureCount >= this.config.failureThreshold) {
-      this.state = "open";
-    }
-  }
-
-  /**
-   * Check if enough time has passed to attempt reset
-   */
-  private shouldAttemptReset(): boolean {
-    if (!this.lastFailureTime) {
-      return false;
-    }
-
-    const timeSinceLastFailure = Date.now() - this.lastFailureTime;
-    return timeSinceLastFailure >= this.config.resetTimeout;
-  }
-
-  /**
-   * Get current state
-   */
-  getState(): CircuitState {
-    return this.state;
-  }
-
-  /**
-   * Get failure count
-   */
-  getFailureCount(): number {
-    return this.failureCount;
-  }
-
-  /**
-   * Reset circuit breaker manually
-   */
-  reset(): void {
-    this.state = "closed";
-    this.failureCount = 0;
-    this.successCount = 0;
-    this.lastFailureTime = undefined;
-  }
-}
+// CircuitBreaker is now exported from @chatmq/shared
+// Re-exported above for backwards compatibility

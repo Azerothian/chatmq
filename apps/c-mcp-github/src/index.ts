@@ -1,5 +1,9 @@
 import type { FunctionRegistration, UserContext } from "@chatmq/shared";
-import socketClusterClient from "socketcluster-client";
+import {
+  createServiceClient,
+  getCservConfigFromEnv,
+  formatError,
+} from "@chatmq/shared";
 import type { AGClientSocket } from "socketcluster-client";
 
 import { GitHubClient } from "./github/client.js";
@@ -13,7 +17,10 @@ import type {
   AddCommentParams,
 } from "./github/types.js";
 import { createCommentsHandler } from "./handlers/comments.js";
-import { createIssuesHandler, type ListIssuesParams } from "./handlers/issues.js";
+import {
+  createIssuesHandler,
+  type ListIssuesParams,
+} from "./handlers/issues.js";
 import { createLabelsHandler } from "./handlers/labels.js";
 
 interface GitHubConfig {
@@ -81,64 +88,41 @@ const functions: FunctionRegistration[] = [
 export async function createClient(config: GitHubConfig): Promise<{
   socket: AGClientSocket;
   githubClient: GitHubClient;
+  stopHeartbeat: () => void;
 }> {
   // Initialize GitHub client
-  const githubClient = new GitHubClient(config.githubToken, config.repositories);
+  const githubClient = new GitHubClient(
+    config.githubToken,
+    config.repositories
+  );
 
-  console.warn("[c-mcp-github] GitHub client initialized for repos:", config.repositories);
+  console.warn(
+    "[c-mcp-github] GitHub client initialized for repos:",
+    config.repositories
+  );
 
-  // Connect to cserv
-  const socket = socketClusterClient.create({
-    hostname: config.cservHost,
-    port: config.cservPort,
-  });
-
-  // Wait for connection
-  await new Promise<void>((resolve, reject) => {
-    (async () => {
-      for await (const event of socket.listener("connect")) {
-        console.warn("[c-mcp-github] Connected to cserv:", event);
-        resolve();
-        break;
-      }
-    })();
-
-    (async () => {
-      for await (const event of socket.listener("error")) {
-        console.error("[c-mcp-github] Connection error:", event.error);
-        reject(event.error);
-        break;
-      }
-    })();
-  });
-
-  // Register with cserv
-  const result = await socket.invoke("register", {
-    name: "c-mcp-github",
-    version: "0.0.1",
+  // Connect to cserv using shared client utility
+  const { socket, stopHeartbeat } = await createServiceClient({
+    cservHost: config.cservHost,
+    cservPort: config.cservPort,
+    serviceName: "c-mcp-github",
+    serviceVersion: "0.0.1",
     functions,
   });
-  console.warn("[c-mcp-github] Registered with cserv:", result);
-
-  // Start heartbeat
-  setInterval(async () => {
-    try {
-      await socket.invoke("heartbeat", {});
-    } catch (error) {
-      console.error("[c-mcp-github] Heartbeat failed:", error);
-    }
-  }, 30000);
 
   // Register RPC handlers
   setupRPCHandlers(socket, githubClient);
 
-  return { socket, githubClient };
+  return { socket, githubClient, stopHeartbeat };
 }
 
 /**
  * Set up RPC handlers for all GitHub functions
  */
-function setupRPCHandlers(socket: AGClientSocket, githubClient: GitHubClient): void {
+function setupRPCHandlers(
+  socket: AGClientSocket,
+  githubClient: GitHubClient
+): void {
   // Create handlers
   const issuesHandler = createIssuesHandler(githubClient);
   const commentsHandler = createCommentsHandler(githubClient);
@@ -147,16 +131,25 @@ function setupRPCHandlers(socket: AGClientSocket, githubClient: GitHubClient): v
   // List issues
   (async () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    for await (const request of (socket as any).receiver("github.issues.list")) {
+    for await (const request of (socket as any).receiver(
+      "github.issues.list"
+    )) {
       try {
-        const params = request.data as ListIssuesParams & { context: UserContext };
-        console.warn(`[c-mcp-github] Listing issues for ${params.owner}/${params.repo}`);
+        const params = request.data as ListIssuesParams & {
+          context: UserContext;
+        };
+        console.warn(
+          `[c-mcp-github] Listing issues for ${params.owner}/${params.repo}`
+        );
 
         const result = await issuesHandler.list(params, params.context);
         request.end({ data: result });
       } catch (error) {
-        console.error("[c-mcp-github] Error handling github.issues.list:", error);
-        request.error(formatError(error));
+        console.error(
+          "[c-mcp-github] Error handling github.issues.list:",
+          error
+        );
+        request.error(formatError(error, "GITHUB_ERROR"));
       }
     }
   })();
@@ -166,14 +159,21 @@ function setupRPCHandlers(socket: AGClientSocket, githubClient: GitHubClient): v
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     for await (const request of (socket as any).receiver("github.issues.get")) {
       try {
-        const params = request.data as GetIssueParams & { context: UserContext };
-        console.warn(`[c-mcp-github] Getting issue #${params.issue_number} from ${params.owner}/${params.repo}`);
+        const params = request.data as GetIssueParams & {
+          context: UserContext;
+        };
+        console.warn(
+          `[c-mcp-github] Getting issue #${params.issue_number} from ${params.owner}/${params.repo}`
+        );
 
         const result = await issuesHandler.get(params, params.context);
         request.end({ data: result });
       } catch (error) {
-        console.error("[c-mcp-github] Error handling github.issues.get:", error);
-        request.error(formatError(error));
+        console.error(
+          "[c-mcp-github] Error handling github.issues.get:",
+          error
+        );
+        request.error(formatError(error, "GITHUB_ERROR"));
       }
     }
   })();
@@ -181,16 +181,25 @@ function setupRPCHandlers(socket: AGClientSocket, githubClient: GitHubClient): v
   // Create issue
   (async () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    for await (const request of (socket as any).receiver("github.issues.create")) {
+    for await (const request of (socket as any).receiver(
+      "github.issues.create"
+    )) {
       try {
-        const params = request.data as CreateIssueParams & { context: UserContext };
-        console.warn(`[c-mcp-github] Creating issue in ${params.owner}/${params.repo}: ${params.title}`);
+        const params = request.data as CreateIssueParams & {
+          context: UserContext;
+        };
+        console.warn(
+          `[c-mcp-github] Creating issue in ${params.owner}/${params.repo}: ${params.title}`
+        );
 
         const result = await issuesHandler.create(params, params.context);
         request.end({ data: result });
       } catch (error) {
-        console.error("[c-mcp-github] Error handling github.issues.create:", error);
-        request.error(formatError(error));
+        console.error(
+          "[c-mcp-github] Error handling github.issues.create:",
+          error
+        );
+        request.error(formatError(error, "GITHUB_ERROR"));
       }
     }
   })();
@@ -198,16 +207,25 @@ function setupRPCHandlers(socket: AGClientSocket, githubClient: GitHubClient): v
   // Update issue
   (async () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    for await (const request of (socket as any).receiver("github.issues.update")) {
+    for await (const request of (socket as any).receiver(
+      "github.issues.update"
+    )) {
       try {
-        const params = request.data as UpdateIssueParams & { context: UserContext };
-        console.warn(`[c-mcp-github] Updating issue #${params.issue_number} in ${params.owner}/${params.repo}`);
+        const params = request.data as UpdateIssueParams & {
+          context: UserContext;
+        };
+        console.warn(
+          `[c-mcp-github] Updating issue #${params.issue_number} in ${params.owner}/${params.repo}`
+        );
 
         const result = await issuesHandler.update(params, params.context);
         request.end({ data: result });
       } catch (error) {
-        console.error("[c-mcp-github] Error handling github.issues.update:", error);
-        request.error(formatError(error));
+        console.error(
+          "[c-mcp-github] Error handling github.issues.update:",
+          error
+        );
+        request.error(formatError(error, "GITHUB_ERROR"));
       }
     }
   })();
@@ -215,16 +233,25 @@ function setupRPCHandlers(socket: AGClientSocket, githubClient: GitHubClient): v
   // List comments
   (async () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    for await (const request of (socket as any).receiver("github.comments.list")) {
+    for await (const request of (socket as any).receiver(
+      "github.comments.list"
+    )) {
       try {
-        const params = request.data as ListCommentsParams & { context: UserContext };
-        console.warn(`[c-mcp-github] Listing comments for issue #${params.issue_number} in ${params.owner}/${params.repo}`);
+        const params = request.data as ListCommentsParams & {
+          context: UserContext;
+        };
+        console.warn(
+          `[c-mcp-github] Listing comments for issue #${params.issue_number} in ${params.owner}/${params.repo}`
+        );
 
         const result = await commentsHandler.list(params, params.context);
         request.end({ data: result });
       } catch (error) {
-        console.error("[c-mcp-github] Error handling github.comments.list:", error);
-        request.error(formatError(error));
+        console.error(
+          "[c-mcp-github] Error handling github.comments.list:",
+          error
+        );
+        request.error(formatError(error, "GITHUB_ERROR"));
       }
     }
   })();
@@ -232,16 +259,25 @@ function setupRPCHandlers(socket: AGClientSocket, githubClient: GitHubClient): v
   // Add comment
   (async () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    for await (const request of (socket as any).receiver("github.comments.add")) {
+    for await (const request of (socket as any).receiver(
+      "github.comments.add"
+    )) {
       try {
-        const params = request.data as AddCommentParams & { context: UserContext };
-        console.warn(`[c-mcp-github] Adding comment to issue #${params.issue_number} in ${params.owner}/${params.repo}`);
+        const params = request.data as AddCommentParams & {
+          context: UserContext;
+        };
+        console.warn(
+          `[c-mcp-github] Adding comment to issue #${params.issue_number} in ${params.owner}/${params.repo}`
+        );
 
         const result = await commentsHandler.add(params, params.context);
         request.end({ data: result });
       } catch (error) {
-        console.error("[c-mcp-github] Error handling github.comments.add:", error);
-        request.error(formatError(error));
+        console.error(
+          "[c-mcp-github] Error handling github.comments.add:",
+          error
+        );
+        request.error(formatError(error, "GITHUB_ERROR"));
       }
     }
   })();
@@ -251,14 +287,21 @@ function setupRPCHandlers(socket: AGClientSocket, githubClient: GitHubClient): v
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     for await (const request of (socket as any).receiver("github.labels.add")) {
       try {
-        const params = request.data as AddLabelsParams & { context: UserContext };
-        console.warn(`[c-mcp-github] Adding labels to issue #${params.issue_number} in ${params.owner}/${params.repo}`);
+        const params = request.data as AddLabelsParams & {
+          context: UserContext;
+        };
+        console.warn(
+          `[c-mcp-github] Adding labels to issue #${params.issue_number} in ${params.owner}/${params.repo}`
+        );
 
         const result = await labelsHandler.add(params, params.context);
         request.end(result);
       } catch (error) {
-        console.error("[c-mcp-github] Error handling github.labels.add:", error);
-        request.error(formatError(error));
+        console.error(
+          "[c-mcp-github] Error handling github.labels.add:",
+          error
+        );
+        request.error(formatError(error, "GITHUB_ERROR"));
       }
     }
   })();
@@ -266,54 +309,49 @@ function setupRPCHandlers(socket: AGClientSocket, githubClient: GitHubClient): v
   // Remove labels
   (async () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    for await (const request of (socket as any).receiver("github.labels.remove")) {
+    for await (const request of (socket as any).receiver(
+      "github.labels.remove"
+    )) {
       try {
-        const params = request.data as RemoveLabelsParams & { context: UserContext };
-        console.warn(`[c-mcp-github] Removing labels from issue #${params.issue_number} in ${params.owner}/${params.repo}`);
+        const params = request.data as RemoveLabelsParams & {
+          context: UserContext;
+        };
+        console.warn(
+          `[c-mcp-github] Removing labels from issue #${params.issue_number} in ${params.owner}/${params.repo}`
+        );
 
         const result = await labelsHandler.remove(params, params.context);
         request.end(result);
       } catch (error) {
-        console.error("[c-mcp-github] Error handling github.labels.remove:", error);
-        request.error(formatError(error));
+        console.error(
+          "[c-mcp-github] Error handling github.labels.remove:",
+          error
+        );
+        request.error(formatError(error, "GITHUB_ERROR"));
       }
     }
   })();
 }
 
-/**
- * Format error for client response
- */
-function formatError(error: unknown): { code: string; message: string } {
-  if (error instanceof Error) {
-    return {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      code: (error as any).code || "GITHUB_ERROR",
-      message: error.message,
-    };
-  }
-  return {
-    code: "UNKNOWN_ERROR",
-    message: String(error),
-  };
-}
-
 // Main entry point
 if (import.meta.url === `file://${process.argv[1]}`) {
   const config: GitHubConfig = {
-    cservHost: process.env.CSERV_HOST || "localhost",
-    cservPort: parseInt(process.env.CSERV_PORT || "8000", 10),
+    ...getCservConfigFromEnv(),
     githubToken: process.env.GITHUB_TOKEN || "",
     repositories: (process.env.GITHUB_REPOS || "").split(",").filter(Boolean),
   };
 
   if (!config.githubToken) {
-    console.error("[c-mcp-github] GITHUB_TOKEN environment variable is required");
+    console.error(
+      "[c-mcp-github] GITHUB_TOKEN environment variable is required"
+    );
     process.exit(1);
   }
 
   if (config.repositories.length === 0) {
-    console.error("[c-mcp-github] GITHUB_REPOS environment variable is required (comma-separated list)");
+    console.error(
+      "[c-mcp-github] GITHUB_REPOS environment variable is required (comma-separated list)"
+    );
     process.exit(1);
   }
 

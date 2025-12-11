@@ -6,12 +6,18 @@ import { describe, it, expect, jest, beforeEach } from "@jest/globals";
 import type { ToolCall } from "../openai/types.js";
 
 import { MCPExecutor } from "./executor.js";
-import type { ToolExecutionContext, MCPToolCallResponse, ToolPermissionMapping } from "./types.js";
+import type {
+  ToolExecutionContext,
+  MCPToolCallResponse,
+  ToolPermissionMapping,
+} from "./types.js";
 
 describe("MCPExecutor", () => {
   let executor: MCPExecutor;
   let mockSocket: {
-    invoke: jest.Mock<(method: string, data: unknown) => Promise<MCPToolCallResponse>>;
+    invoke: jest.Mock<
+      (method: string, data: unknown) => Promise<MCPToolCallResponse>
+    >;
   };
   let context: ToolExecutionContext;
 
@@ -21,16 +27,21 @@ describe("MCPExecutor", () => {
 
     // Create mock socket
     mockSocket = {
-      invoke: jest.fn<(method: string, data: unknown) => Promise<MCPToolCallResponse>>(),
+      invoke:
+        jest.fn<
+          (method: string, data: unknown) => Promise<MCPToolCallResponse>
+        >(),
     };
 
     // Create test context
+    // Note: With simplified permission model, only mcp.use is required by default
+    // Specific permissions (mcp.github.read, etc.) are validated by cserv RBAC
     context = {
       userContext: {
         userId: "test-user",
         roles: ["user"],
         email: "test@example.com",
-        permissions: ["mcp.use", "mcp.github.read"],
+        permissions: ["mcp.use"],
       },
       socket: mockSocket as unknown as ToolExecutionContext["socket"],
       correlationId: "test-correlation-id",
@@ -43,7 +54,7 @@ describe("MCPExecutor", () => {
         id: "call_123",
         type: "function",
         function: {
-          name: "github.issues.read",
+          name: "test.tool",
           arguments: JSON.stringify({ repo: "test/repo", issue: 1 }),
         },
       };
@@ -60,12 +71,12 @@ describe("MCPExecutor", () => {
       expect(result).toEqual({
         tool_call_id: "call_123",
         role: "tool",
-        name: "github.issues.read",
+        name: "test.tool",
         content: JSON.stringify({ title: "Test Issue", state: "open" }),
       });
 
       expect(mockSocket.invoke).toHaveBeenCalledWith("mcp.tool.execute", {
-        toolName: "github.issues.read",
+        toolName: "test.tool",
         arguments: { repo: "test/repo", issue: 1 },
         context: context.userContext,
         correlationId: "test-correlation-id",
@@ -77,7 +88,7 @@ describe("MCPExecutor", () => {
         id: "call_123",
         type: "function",
         function: {
-          name: "github.issues.read",
+          name: "test.tool",
           arguments: JSON.stringify({ repo: "test/repo" }),
         },
       };
@@ -114,7 +125,7 @@ describe("MCPExecutor", () => {
         id: "call_123",
         type: "function",
         function: {
-          name: "github.issues.read",
+          name: "test.tool",
           arguments: "{invalid json}",
         },
       };
@@ -139,7 +150,7 @@ describe("MCPExecutor", () => {
         id: "call_123",
         type: "function",
         function: {
-          name: "github.issues.create",
+          name: "test.tool.create",
           arguments: JSON.stringify({ repo: "test/repo", title: "New issue" }),
         },
       };
@@ -159,7 +170,7 @@ describe("MCPExecutor", () => {
         userContext: {
           userId: "user",
           roles: ["user"],
-          permissions: ["mcp.use"], // Missing mcp.github.write
+          permissions: [], // Missing mcp.use
         },
       };
 
@@ -167,12 +178,15 @@ describe("MCPExecutor", () => {
         id: "call_123",
         type: "function",
         function: {
-          name: "github.issues.create",
+          name: "test.tool",
           arguments: JSON.stringify({ repo: "test/repo", title: "New issue" }),
         },
       };
 
-      const result = await executor.executeToolCall(toolCall, unauthorizedContext);
+      const result = await executor.executeToolCall(
+        toolCall,
+        unauthorizedContext
+      );
 
       expect(result.tool_call_id).toBe("call_123");
       expect(result.content).toContain("does not have permission");
@@ -186,17 +200,23 @@ describe("MCPExecutor", () => {
         id: "call_123",
         type: "function",
         function: {
-          name: "github.issues.read",
+          name: "test.tool",
           arguments: JSON.stringify({ repo: "test/repo" }),
         },
       };
 
       // Simulate slow response
       mockSocket.invoke.mockImplementation(
-        () => new Promise((resolve) => setTimeout(() => resolve({ success: true }), 200))
+        () =>
+          new Promise((resolve) =>
+            setTimeout(() => resolve({ success: true }), 200)
+          )
       );
 
-      const result = await shortTimeoutExecutor.executeToolCall(toolCall, context);
+      const result = await shortTimeoutExecutor.executeToolCall(
+        toolCall,
+        context
+      );
 
       expect(result.tool_call_id).toBe("call_123");
       expect(result.content).toContain("timeout");
@@ -207,7 +227,7 @@ describe("MCPExecutor", () => {
         id: "call_123",
         type: "function",
         function: {
-          name: "github.issues.list",
+          name: "test.tool.list",
           arguments: "",
         },
       };
@@ -218,7 +238,7 @@ describe("MCPExecutor", () => {
 
       expect(result.tool_call_id).toBe("call_123");
       expect(mockSocket.invoke).toHaveBeenCalledWith("mcp.tool.execute", {
-        toolName: "github.issues.list",
+        toolName: "test.tool.list",
         arguments: {},
         context: context.userContext,
         correlationId: "test-correlation-id",
@@ -233,7 +253,7 @@ describe("MCPExecutor", () => {
           id: "call_1",
           type: "function",
           function: {
-            name: "github.issues.read",
+            name: "test.tool",
             arguments: JSON.stringify({ issue: 1 }),
           },
         },
@@ -241,7 +261,7 @@ describe("MCPExecutor", () => {
           id: "call_2",
           type: "function",
           function: {
-            name: "github.issues.read",
+            name: "test.tool",
             arguments: JSON.stringify({ issue: 2 }),
           },
         },
@@ -270,7 +290,7 @@ describe("MCPExecutor", () => {
           id: "call_1",
           type: "function",
           function: {
-            name: "github.issues.read",
+            name: "test.tool",
             arguments: JSON.stringify({ issue: 1 }),
           },
         },
@@ -278,7 +298,7 @@ describe("MCPExecutor", () => {
           id: "call_2",
           type: "function",
           function: {
-            name: "github.issues.read",
+            name: "test.tool",
             arguments: JSON.stringify({ issue: 2 }),
           },
         },
@@ -323,18 +343,28 @@ describe("MCPExecutor", () => {
 
       mockSocket.invoke.mockResolvedValue({ success: true, data: {} });
 
-      const result = await customExecutor.executeToolCall(toolCall, contextWithPermission);
+      const result = await customExecutor.executeToolCall(
+        toolCall,
+        contextWithPermission
+      );
 
       expect(result.tool_call_id).toBe("call_123");
       expect(mockSocket.invoke).toHaveBeenCalled();
     });
 
     it("should match wildcard patterns", async () => {
+      const customMappings: ToolPermissionMapping[] = [
+        { pattern: "service.*", permission: "service.access" },
+        { pattern: "*", permission: "mcp.use" },
+      ];
+
+      const customExecutor = new MCPExecutor(customMappings);
+
       const toolCall: ToolCall = {
         id: "call_123",
         type: "function",
         function: {
-          name: "github.pr.list",
+          name: "service.list",
           arguments: "{}",
         },
       };
@@ -343,13 +373,16 @@ describe("MCPExecutor", () => {
         ...context,
         userContext: {
           ...context.userContext,
-          permissions: ["mcp.github.read"],
+          permissions: ["service.access"],
         },
       };
 
       mockSocket.invoke.mockResolvedValue({ success: true, data: [] });
 
-      const result = await executor.executeToolCall(toolCall, contextWithPermission);
+      const result = await customExecutor.executeToolCall(
+        toolCall,
+        contextWithPermission
+      );
 
       expect(result.tool_call_id).toBe("call_123");
       expect(mockSocket.invoke).toHaveBeenCalled();
@@ -383,7 +416,10 @@ describe("MCPExecutor", () => {
 
       mockSocket.invoke.mockResolvedValue({ success: true, data: {} });
 
-      const result = await customExecutor.executeToolCall(toolCall, contextWithPermission);
+      const result = await customExecutor.executeToolCall(
+        toolCall,
+        contextWithPermission
+      );
 
       expect(result.tool_call_id).toBe("call_123");
       expect(mockSocket.invoke).toHaveBeenCalled();
@@ -415,7 +451,10 @@ describe("MCPExecutor", () => {
 
       mockSocket.invoke.mockResolvedValue({ success: true, data: {} });
 
-      const result = await customExecutor.executeToolCall(toolCall, contextWithPermission);
+      const result = await customExecutor.executeToolCall(
+        toolCall,
+        contextWithPermission
+      );
 
       expect(result.tool_call_id).toBe("call_123");
       expect(mockSocket.invoke).toHaveBeenCalled();
@@ -428,7 +467,7 @@ describe("MCPExecutor", () => {
         id: "call_123",
         type: "function",
         function: {
-          name: "github.issues.read",
+          name: "test.tool",
           arguments: "{}",
         },
       };
@@ -449,7 +488,7 @@ describe("MCPExecutor", () => {
         id: "call_123",
         type: "function",
         function: {
-          name: "github.issues.read",
+          name: "test.tool",
           arguments: "{}",
         },
       };
@@ -467,7 +506,7 @@ describe("MCPExecutor", () => {
         id: "call_123",
         type: "function",
         function: {
-          name: "github.issues.read",
+          name: "test.tool",
           arguments: "{}",
         },
       };
@@ -487,7 +526,7 @@ describe("MCPExecutor", () => {
         id: "call_123",
         type: "function",
         function: {
-          name: "github.issues.read",
+          name: "test.tool",
           arguments: "{}",
         },
       };
@@ -496,7 +535,7 @@ describe("MCPExecutor", () => {
 
       const result = await executor.executeToolCall(toolCall, context);
 
-      expect(result.name).toBe("github.issues.read");
+      expect(result.name).toBe("test.tool");
     });
 
     it("should always return role as 'tool'", async () => {
@@ -504,7 +543,7 @@ describe("MCPExecutor", () => {
         id: "call_123",
         type: "function",
         function: {
-          name: "github.issues.read",
+          name: "test.tool",
           arguments: "{}",
         },
       };
@@ -521,7 +560,7 @@ describe("MCPExecutor", () => {
         id: "call_123",
         type: "function",
         function: {
-          name: "github.issues.read",
+          name: "test.tool",
           arguments: "{}",
         },
       };
@@ -542,7 +581,7 @@ describe("MCPExecutor", () => {
         id: "call_123",
         type: "function",
         function: {
-          name: "github.issues.read",
+          name: "test.tool",
           arguments: "{}",
         },
       };

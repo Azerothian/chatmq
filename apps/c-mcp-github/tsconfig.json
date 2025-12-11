@@ -6,6 +6,6 @@
     "composite": true,
     "resolveJsonModule": true
   },
-  "include": ["src/**/*"],
+  "include": ["src/**/*", "../../packages/shared/src/types/socketcluster.d.ts"],
   "exclude": ["node_modules", "dist", "**/*.test.ts"]
 }

@@ -1,3 +1,4 @@
+import { formatError } from "@chatmq/shared";
 import type { AGClientSocket } from "socketcluster-client";
 
 import type { MCPRegistry } from "../mcp/registry.js";
@@ -5,7 +6,10 @@ import type { MCPRegistry } from "../mcp/registry.js";
 /**
  * Setup health check handler
  */
-export function setupHealthHandler(socket: AGClientSocket, registry: MCPRegistry): void {
+export function setupHealthHandler(
+  socket: AGClientSocket,
+  registry: MCPRegistry
+): void {
   (async () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     for await (const request of (socket as any).receiver("mcp.router.health")) {
@@ -19,7 +23,8 @@ export function setupHealthHandler(socket: AGClientSocket, registry: MCPRegistry
             healthy: healthStatus.get(name) || false,
           })),
           totalServers: servers.length,
-          healthyServers: Array.from(healthStatus.values()).filter(Boolean).length,
+          healthyServers: Array.from(healthStatus.values()).filter(Boolean)
+            .length,
         };
 
         request.end({
@@ -28,25 +33,8 @@ export function setupHealthHandler(socket: AGClientSocket, registry: MCPRegistry
         });
       } catch (error) {
         console.error("[c-mcp-router] Error handling health check:", error);
-        request.error(formatError(error));
+        request.error(formatError(error, "HEALTH_ERROR"));
       }
     }
   })();
-}
-
-/**
- * Format error for client response
- */
-function formatError(error: unknown): { code: string; message: string } {
-  if (error instanceof Error) {
-    return {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      code: (error as any).code || "HEALTH_ERROR",
-      message: error.message,
-    };
-  }
-  return {
-    code: "UNKNOWN_ERROR",
-    message: String(error),
-  };
 }

@@ -1,6 +1,10 @@
 // MCP tool execution logic
 
-import { AuthorizationError, ServiceUnavailableError, ValidationError } from "@chatmq/shared";
+import {
+  AuthorizationError,
+  ServiceUnavailableError,
+  ValidationError,
+} from "@chatmq/shared";
 
 import type { ToolCall } from "../openai/types.js";
 
@@ -14,30 +18,17 @@ import type {
 
 /**
  * Default tool permission mappings
- * Maps tool name patterns to required permissions
+ *
+ * NOTE: Specific tool permissions (github.*, filesystem.*, database.*, etc.)
+ * are defined by the MCP apps themselves when registering with cserv.
+ * cserv handles RBAC validation based on registered function permissions.
+ *
+ * This executor only needs a basic fallback for tools that don't match
+ * any registered pattern - requiring basic MCP access.
  */
 const DEFAULT_PERMISSION_MAPPINGS: ToolPermissionMapping[] = [
-  // GitHub tools
-  { pattern: "github.issues.create", permission: "mcp.github.write" },
-  { pattern: "github.issues.update", permission: "mcp.github.write" },
-  { pattern: "github.issues.read", permission: "mcp.github.read" },
-  { pattern: "github.issues.*", permission: "mcp.github.read" },
-  { pattern: "github.pr.create", permission: "mcp.github.write" },
-  { pattern: "github.pr.update", permission: "mcp.github.write" },
-  { pattern: "github.pr.*", permission: "mcp.github.read" },
-  { pattern: "github.*", permission: "mcp.github.read" },
-
-  // Filesystem tools
-  { pattern: "filesystem.write", permission: "mcp.filesystem.write" },
-  { pattern: "filesystem.read", permission: "mcp.filesystem.read" },
-  { pattern: "filesystem.*", permission: "mcp.filesystem.read" },
-
-  // Database tools
-  { pattern: "database.write", permission: "mcp.database.write" },
-  { pattern: "database.execute", permission: "mcp.database.write" },
-  { pattern: "database.*", permission: "mcp.database.read" },
-
-  // Default: all other tools require basic MCP access
+  // Default: all tools require basic MCP access
+  // Specific permissions are handled by cserv RBAC based on function registrations
   { pattern: "*", permission: "mcp.use" },
 ];
 
@@ -101,7 +92,10 @@ export class MCPExecutor {
       };
     } catch (error) {
       // Return error as tool result for LLM to handle
-      return this.createErrorResult(toolCall.id, error instanceof Error ? error : new Error(String(error)));
+      return this.createErrorResult(
+        toolCall.id,
+        error instanceof Error ? error : new Error(String(error))
+      );
     }
   }
 
@@ -230,14 +224,17 @@ export class MCPExecutor {
 
     try {
       // Call cserv's mcp.tool.execute RPC method
-      const response = await Promise.race([
+      const response = (await Promise.race([
         context.socket.invoke("mcp.tool.execute", request),
         this.createTimeout(this.timeout),
-      ]) as MCPToolCallResponse;
+      ])) as MCPToolCallResponse;
 
       return response;
     } catch (error) {
-      if (error instanceof Error && error.message === "Tool execution timeout") {
+      if (
+        error instanceof Error &&
+        error.message === "Tool execution timeout"
+      ) {
         throw new ServiceUnavailableError(
           `Tool execution timeout after ${this.timeout}ms`,
           {
@@ -273,7 +270,10 @@ export class MCPExecutor {
    */
   private createErrorResult(toolCallId: string, error: Error): ToolResult {
     // Extract error code if it exists (for AppError instances)
-    const errorCode = "code" in error ? String((error as { code: string }).code) : "TOOL_EXECUTION_ERROR";
+    const errorCode =
+      "code" in error
+        ? String((error as { code: string }).code)
+        : "TOOL_EXECUTION_ERROR";
 
     return {
       tool_call_id: toolCallId,
