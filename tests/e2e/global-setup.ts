@@ -37,9 +37,10 @@ async function globalSetup(config: FullConfig) {
     console.log('Verifying login success...');
     await page.waitForTimeout(1000); // Give session time to establish
 
-    // Save auth state (cookies, localStorage)
-    await page.context().storageState({ path: 'auth-state.json' });
-    console.log('Auth state saved successfully');
+    // Save auth state (cookies, localStorage) - save relative to tests/e2e directory
+    const authStatePath = require('path').join(__dirname, 'auth-state.json');
+    await page.context().storageState({ path: authStatePath });
+    console.log('Auth state saved successfully to:', authStatePath);
   } catch (error) {
     console.error('Failed to save auth state:', error);
     // Take a screenshot for debugging

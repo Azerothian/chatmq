@@ -330,7 +330,9 @@ async function createClient(config: LLMConfig): Promise<{
       } catch (error) {
         console.error("[cllm] Error handling chat.completions:", error);
         const clientError = formatErrorForClient(error instanceof Error ? error : new Error(String(error)));
-        request.error(clientError);
+        const err = new Error(clientError.message);
+        (err as Error & { code: string }).code = clientError.code;
+        request.error(err);
       }
     }
   })();
@@ -344,7 +346,9 @@ async function createClient(config: LLMConfig): Promise<{
       } catch (error) {
         console.error("[cllm] Error handling models.list:", error);
         const clientError = formatErrorForClient(error instanceof Error ? error : new Error(String(error)));
-        request.error(clientError);
+        const err = new Error(clientError.message);
+        (err as Error & { code: string }).code = clientError.code;
+        request.error(err);
       }
     }
   })();
@@ -372,7 +376,9 @@ async function createClient(config: LLMConfig): Promise<{
       } catch (error) {
         console.error("[cllm] Error handling embeddings.create:", error);
         const clientError = formatErrorForClient(error instanceof Error ? error : new Error(String(error)));
-        request.error(clientError);
+        const err = new Error(clientError.message);
+        (err as Error & { code: string }).code = clientError.code;
+        request.error(err);
       }
     }
   })();
@@ -386,7 +392,9 @@ async function createClient(config: LLMConfig): Promise<{
       } catch (error) {
         console.error("[cllm] Error handling metrics.get:", error);
         const clientError = formatErrorForClient(error instanceof Error ? error : new Error(String(error)));
-        request.error(clientError);
+        const err = new Error(clientError.message);
+        (err as Error & { code: string }).code = clientError.code;
+        request.error(err);
       }
     }
   })();
@@ -467,7 +475,9 @@ async function createClient(config: LLMConfig): Promise<{
                   timestamp: Date.now(),
                 });
 
-                request.error(clientError);
+                const err = new Error(clientError.message);
+                (err as Error & { code: string }).code = clientError.code;
+                request.error(err);
               },
             }
           );
@@ -478,7 +488,9 @@ async function createClient(config: LLMConfig): Promise<{
         errorCount.inc();
         console.error("[cllm] Error handling chat.completions.stream:", error);
         const clientError = formatErrorForClient(error instanceof Error ? error : new Error(String(error)));
-        request.error(clientError);
+        const err = new Error(clientError.message);
+        (err as Error & { code: string }).code = clientError.code;
+        request.error(err);
       }
     }
   })();

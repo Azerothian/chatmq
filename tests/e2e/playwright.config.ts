@@ -1,4 +1,7 @@
+import path from 'path';
 import { defineConfig, devices } from '@playwright/test';
+
+const authStatePath = path.join(__dirname, 'auth-state.json');
 
 export default defineConfig({
   testDir: '.',
@@ -19,7 +22,10 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
+      use: {
+        ...devices['Desktop Chrome'],
+        storageState: authStatePath,
+      },
     },
   ],
   globalSetup: require.resolve('./global-setup.ts'),
