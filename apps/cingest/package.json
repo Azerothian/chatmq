@@ -1,0 +1,31 @@
+{
+  "name": "@chatmq/cingest",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsx watch src/index.ts",
+    "start": "node dist/index.js",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "lint": "eslint src --ext .ts",
+    "lint:fix": "eslint src --ext .ts --fix",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@chatmq/shared": "workspace:*",
+    "bullmq": "^5.55.3",
+    "ioredis": "^5.6.1",
+    "socketcluster-client": "^19.2.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.2",
+    "@vitest/coverage-v8": "^2.1.8",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3",
+    "vitest": "^2.1.8"
+  }
+}

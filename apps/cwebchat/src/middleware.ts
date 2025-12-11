@@ -16,6 +16,7 @@ export default withAuth({
 export const config = {
   matcher: [
     "/chat/:path*",
+    "/kb/:path*",
     "/settings/:path*",
     "/conversations/:path*",
   ],

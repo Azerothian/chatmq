@@ -1,7 +1,7 @@
 import http from "node:http";
 
 import type { ClientInfo, FunctionRegistration, UserContext } from "@chatmq/shared";
-import { AuthenticationError } from "@chatmq/shared";
+import { AuthenticationError, createMetricsServer, Counter, Gauge } from "@chatmq/shared";
 import type { AGServer, AGServerSocket } from "socketcluster-server";
 import socketClusterServer from "socketcluster-server";
 
@@ -12,6 +12,7 @@ import { forwardRPCRequest, setAGServerInstance, type ProxyContext } from "./rpc
 
 interface ServerConfig {
   port: number;
+  metricsPort: number;
   wsEngine?: string;
   jwt?: {
     jwksUri: string;
@@ -20,6 +21,12 @@ interface ServerConfig {
     cacheTTL?: number;
   };
 }
+
+// Metrics (will be initialized in createServer)
+let connectedClients: Gauge;
+let registeredFunctions: Gauge;
+let rpcRequestsTotal: Counter;
+let rpcErrorsTotal: Counter;
 
 // Extend AGServerSocket to include user context
 declare module "socketcluster-server" {
@@ -43,6 +50,49 @@ let keycloakSync: KeycloakSync | null = null;
 })();
 
 function createServer(config: ServerConfig): AGServer {
+  // Initialize metrics server with health check
+  const { registry } = createMetricsServer({
+    serviceName: "cserv",
+    port: config.metricsPort,
+    healthCheck: async () => {
+      const onlineClients = Array.from(clients.values()).filter(c => c.online).length;
+      return {
+        healthy: true,
+        details: {
+          connectedClients: onlineClients,
+          registeredFunctions: functionRegistry.size,
+        },
+      };
+    },
+  });
+
+  // Initialize metrics
+  connectedClients = new Gauge({
+    name: "cserv_connected_clients",
+    help: "Number of connected clients",
+    registers: [registry],
+  });
+
+  registeredFunctions = new Gauge({
+    name: "cserv_registered_functions",
+    help: "Number of registered functions",
+    registers: [registry],
+  });
+
+  rpcRequestsTotal = new Counter({
+    name: "cserv_rpc_requests_total",
+    help: "Total RPC requests",
+    labelNames: ["method"],
+    registers: [registry],
+  });
+
+  rpcErrorsTotal = new Counter({
+    name: "cserv_rpc_errors_total",
+    help: "Total RPC errors",
+    labelNames: ["method"],
+    registers: [registry],
+  });
+
   const httpServer = http.createServer();
   const agServer = socketClusterServer.attach(httpServer);
 
@@ -71,7 +121,7 @@ function createServer(config: ServerConfig): AGServer {
       // Authenticate the socket connection
       try {
         await authenticateSocket(socket, config.jwt !== undefined);
-        handleConnection(socket);
+        handleConnection(socket, config);
       } catch (error) {
         console.error(`[cserv] Authentication failed for socket ${socket.id}:`, error);
         // Disconnect the socket with authentication error
@@ -131,8 +181,9 @@ async function authenticateSocket(socket: AGServerSocket, jwtEnabled: boolean): 
   }
 }
 
-function handleConnection(socket: AGServerSocket): void {
+function handleConnection(socket: AGServerSocket, config: ServerConfig): void {
   console.warn(`[cserv] Client connected: ${socket.id}`);
+  connectedClients.inc();
 
   // Handle client registration
   (async () => {
@@ -161,6 +212,9 @@ function handleConnection(socket: AGServerSocket): void {
         }
 
         console.warn(`[cserv] Client registered: ${name} v${version} with ${functions.length} functions`);
+
+        // Update metrics
+        registeredFunctions.set(functionRegistry.size);
 
         // Sync permissions to Keycloak if enabled
         if (keycloakSync) {
@@ -222,20 +276,39 @@ function handleConnection(socket: AGServerSocket): void {
   // Handle RPC proxy
   (async () => {
     for await (const request of socket.procedure("rpc")) {
-      try {
-        const { method, params, correlationId } = request.data as {
-          method: string;
-          params: unknown;
-          correlationId?: string;
-        };
+      const { method, params, correlationId, token } = request.data as {
+        method: string;
+        params: unknown;
+        correlationId?: string;
+        token?: string; // Allow per-request token for proxy servers
+      };
 
-        // Use authenticated user context from socket
-        // Convert UserContextWithAnonymous to UserContext for RPC
-        const userContext: UserContext = {
-          userId: socket.userContext?.userId || "anonymous",
-          roles: socket.userContext?.roles || ["anonymous"],
-          email: socket.userContext?.email,
-        };
+      rpcRequestsTotal.inc({ method });
+
+      try {
+        let userContext: UserContext;
+
+        // If a token is provided in the request, validate it
+        // This allows proxy servers to pass tokens on behalf of users
+        if (token && config.jwt) {
+          const validatedContext = await validateTokenOrAnonymous(token);
+          userContext = {
+            userId: validatedContext.userId,
+            roles: validatedContext.roles,
+            email: validatedContext.email,
+            permissions: validatedContext.permissions,
+            anonymous: validatedContext.anonymous,
+          };
+        } else {
+          // Fall back to socket's authenticated context
+          userContext = {
+            userId: socket.userContext?.userId || "anonymous",
+            roles: socket.userContext?.roles || ["anonymous"],
+            email: socket.userContext?.email,
+            permissions: socket.userContext?.permissions,
+            anonymous: socket.userContext?.anonymous ?? (socket.userContext?.userId === "anonymous"),
+          };
+        }
 
         const proxyContext: ProxyContext = {
           clients,
@@ -251,6 +324,7 @@ function handleConnection(socket: AGServerSocket): void {
 
         request.end(response);
       } catch (error) {
+        rpcErrorsTotal.inc({ method });
         request.error(error instanceof Error ? error : new Error(String(error)));
       }
     }
@@ -259,6 +333,7 @@ function handleConnection(socket: AGServerSocket): void {
 
 function handleDisconnection(socket: AGServerSocket): void {
   console.warn(`[cserv] Client disconnected: ${socket.id}`);
+  connectedClients.dec();
 
   const client = clients.get(socket.id);
   if (client) {
@@ -271,11 +346,15 @@ function handleDisconnection(socket: AGServerSocket): void {
         functionRegistry.delete(fn.name);
       }
     }
+
+    // Update metrics
+    registeredFunctions.set(functionRegistry.size);
   }
 }
 
 // Main entry point
 const port = parseInt(process.env.CSERV_PORT || "8000", 10);
+const metricsPort = parseInt(process.env.METRICS_PORT || "9091", 10);
 
 // Configure JWT if environment variables are set
 const jwtConfig = process.env.KEYCLOAK_JWKS_URI
@@ -287,4 +366,4 @@ const jwtConfig = process.env.KEYCLOAK_JWKS_URI
     }
   : undefined;
 
-createServer({ port, jwt: jwtConfig });
+createServer({ port, metricsPort, jwt: jwtConfig });

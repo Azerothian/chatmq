@@ -1,10 +1,12 @@
 "use client";
 
-import { ConversationList } from "@/components/conversations/ConversationList";
+import { ConnectionStatus } from "@/components/ConnectionStatus";
+import { UserMenu } from "@/components/auth/UserMenu";
 import { MetricsPanel } from "@/components/metrics/MetricsPanel";
+import { SidebarContainer } from "@/components/sidebar/SidebarContainer";
 
 /**
- * Chat layout with conversation sidebar and metrics panel
+ * Chat layout with sidebar (conversations/KB) and metrics panel
  */
 export default function ChatLayout({
   children,
@@ -12,14 +14,26 @@ export default function ChatLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex h-screen bg-white">
-      <aside className="w-64 border-r bg-gray-50 flex-shrink-0 hidden md:block">
-        <ConversationList />
+    <div className="flex h-screen bg-background">
+      {/* Sidebar */}
+      <aside className="w-64 border-r flex-shrink-0 flex flex-col">
+        <div className="p-4 border-b flex items-center justify-between">
+          <h1 className="text-lg font-semibold">ChatMQ</h1>
+          <ConnectionStatus />
+        </div>
+        <div className="flex-1 overflow-hidden">
+          <SidebarContainer />
+        </div>
+        <div className="p-4 border-t">
+          <UserMenu />
+        </div>
       </aside>
+      {/* Main content */}
       <main className="flex-1 overflow-hidden">
         {children}
       </main>
-      <aside className="w-80 border-l bg-gray-50 flex-shrink-0 hidden lg:block">
+      {/* Metrics panel - hidden on smaller screens */}
+      <aside className="w-80 border-l flex-shrink-0 hidden lg:block">
         <MetricsPanel />
       </aside>
     </div>

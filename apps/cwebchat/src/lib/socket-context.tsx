@@ -35,11 +35,13 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (session?.accessToken) {
-      const cservUrl =
-        process.env.NEXT_PUBLIC_CSERV_URL || "http://localhost:8000";
+      // Connect to the Next.js server's Socket.io endpoint (same origin)
+      // The server proxies requests to cserv via SocketCluster
+      const socketUrl =
+        process.env.NEXT_PUBLIC_SOCKET_URL || "http://localhost:3000";
 
       const newSocket = createSocket({
-        url: cservUrl,
+        url: socketUrl,
         getToken: async () => session.accessToken || null,
       });
 

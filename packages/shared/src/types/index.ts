@@ -1,5 +1,8 @@
 // Shared type definitions for ChatMQ
 
+// Knowledge Base types
+export * from "./knowledge-base.js";
+
 export interface UserContext {
   userId: string;
   roles: string[];

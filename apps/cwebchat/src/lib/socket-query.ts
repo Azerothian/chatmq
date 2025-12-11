@@ -14,25 +14,26 @@ import { useSocket } from "@/hooks/useSocket";
  * @param queryKey - Query key for caching
  * @param event - Socket event name
  * @param params - Parameters to send with the event
- * @param options - Additional query options
+ * @param options - Additional query options (enabled is ANDed with isConnected)
  * @returns TanStack Query result
  */
 export function useSocketQuery<TData = unknown, TError = Error>(
   queryKey: unknown[],
   event: string,
   params?: unknown,
-  options?: Omit<
-    UseQueryOptions<TData, TError>,
-    "queryKey" | "queryFn" | "enabled"
-  >
+  options?: Omit<UseQueryOptions<TData, TError>, "queryKey" | "queryFn">
 ) {
   const { invoke, isConnected } = useSocket();
 
+  // Merge enabled: must be connected AND custom enabled condition (if provided)
+  const enabled =
+    isConnected && (options?.enabled === undefined || options.enabled);
+
   return useQuery<TData, TError>({
+    ...options,
     queryKey,
     queryFn: () => invoke<TData>(event, params),
-    enabled: isConnected,
-    ...options,
+    enabled,
   });
 }
 

@@ -9,6 +9,8 @@ export interface IndexDefinition {
 export interface IndexDefinitions {
   conversations: IndexDefinition[];
   messages: IndexDefinition[];
+  kbDocuments: IndexDefinition[];
+  kbChunks: IndexDefinition[];
 }
 
 /**
@@ -37,6 +39,34 @@ export const indexes: IndexDefinitions = {
     {
       key: { conversationId: 1 },
       name: "idx_conversation",
+    },
+  ],
+  kbDocuments: [
+    {
+      key: { userId: 1, createdAt: -1 },
+      name: "idx_kb_user_created",
+    },
+    {
+      key: { userId: 1, status: 1 },
+      name: "idx_kb_user_status",
+    },
+    {
+      key: { updatedAt: -1 },
+      name: "idx_kb_updated",
+    },
+  ],
+  kbChunks: [
+    {
+      key: { documentId: 1, position: 1 },
+      name: "idx_kb_doc_position",
+    },
+    {
+      key: { userId: 1 },
+      name: "idx_kb_chunk_user",
+    },
+    {
+      key: { documentId: 1 },
+      name: "idx_kb_chunk_doc",
     },
   ],
 };
@@ -96,6 +126,52 @@ export async function ensureIndexes(db: Db): Promise<void> {
         );
       } else if (mongoError.code !== 48) {
         // 48 = IndexAlreadyExists
+        throw error;
+      }
+    }
+  }
+
+  // Create KB documents indexes
+  const kbDocumentsCollection = db.collection("kb_documents");
+  for (const index of indexes.kbDocuments) {
+    try {
+      await kbDocumentsCollection.createIndex(index.key, {
+        name: index.name,
+        ...index.options,
+      });
+      // eslint-disable-next-line no-console
+      console.log(`[mongodb] Created index: kb_documents.${index.name}`);
+    } catch (error: unknown) {
+      const mongoError = error as { code?: number };
+      if (mongoError.code === 85) {
+        // eslint-disable-next-line no-console
+        console.warn(
+          `[mongodb] Index exists with different options: kb_documents.${index.name}`
+        );
+      } else if (mongoError.code !== 48) {
+        throw error;
+      }
+    }
+  }
+
+  // Create KB chunks indexes
+  const kbChunksCollection = db.collection("kb_chunks");
+  for (const index of indexes.kbChunks) {
+    try {
+      await kbChunksCollection.createIndex(index.key, {
+        name: index.name,
+        ...index.options,
+      });
+      // eslint-disable-next-line no-console
+      console.log(`[mongodb] Created index: kb_chunks.${index.name}`);
+    } catch (error: unknown) {
+      const mongoError = error as { code?: number };
+      if (mongoError.code === 85) {
+        // eslint-disable-next-line no-console
+        console.warn(
+          `[mongodb] Index exists with different options: kb_chunks.${index.name}`
+        );
+      } else if (mongoError.code !== 48) {
         throw error;
       }
     }

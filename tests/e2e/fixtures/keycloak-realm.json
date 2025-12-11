@@ -12,12 +12,15 @@
     {
       "clientId": "chatmq-web",
       "enabled": true,
-      "publicClient": true,
+      "publicClient": false,
+      "secret": "test-client-secret",
       "redirectUris": ["http://localhost:3000/*"],
       "webOrigins": ["http://localhost:3000"],
       "standardFlowEnabled": true,
       "implicitFlowEnabled": false,
-      "directAccessGrantsEnabled": true
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "authorizationServicesEnabled": false
     }
   ],
   "users": [

@@ -25,3 +25,6 @@ export * from "./resilience/circuit-breaker.js";
 
 // Test utilities (import from @chatmq/shared/testing for test files)
 export * from "./testing/index.js";
+
+// Metrics and health utilities
+export * from "./metrics/index.js";

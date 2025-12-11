@@ -1,6 +1,8 @@
 "use client";
 
+import { Badge } from "@/components/ui/badge";
 import { useSocket } from "@/hooks/useSocket";
+import { cn } from "@/lib/utils";
 
 /**
  * Connection status indicator component
@@ -10,19 +12,20 @@ export function ConnectionStatus() {
   const { isConnected } = useSocket();
 
   return (
-    <div
-      className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-sm ${
-        isConnected
-          ? "bg-green-100 text-green-800"
-          : "bg-red-100 text-red-800"
-      }`}
+    <Badge
+      variant={isConnected ? "default" : "destructive"}
+      className={cn(
+        "inline-flex items-center gap-2",
+        isConnected && "bg-green-100 text-green-800 hover:bg-green-100"
+      )}
     >
       <div
-        className={`w-2 h-2 rounded-full ${
+        className={cn(
+          "w-2 h-2 rounded-full",
           isConnected ? "bg-green-500" : "bg-red-500"
-        }`}
+        )}
       />
       <span>{isConnected ? "Connected" : "Disconnected"}</span>
-    </div>
+    </Badge>
   );
 }

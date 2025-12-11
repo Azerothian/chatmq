@@ -180,4 +180,16 @@ export class GitHubClient {
   getAllowedRepos(): string[] {
     return [...this.allowedRepos];
   }
+
+  /**
+   * Get GitHub API rate limit information
+   */
+  async getRateLimit(): Promise<{ remaining: number; limit: number; reset: number }> {
+    const response = await this.octokit.rateLimit.get();
+    return {
+      remaining: response.data.rate.remaining,
+      limit: response.data.rate.limit,
+      reset: response.data.rate.reset,
+    };
+  }
 }

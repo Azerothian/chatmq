@@ -1,7 +1,9 @@
 "use client";
 
 import { useRouter, useParams } from "next/navigation";
+import { useEffect, useRef } from "react";
 
+import { Skeleton } from "@/components/ui/skeleton";
 import { useConversations } from "@/hooks/useConversations";
 
 import { ConversationItem } from "./ConversationItem";
@@ -14,10 +16,7 @@ function ConversationListSkeleton() {
   return (
     <div className="flex flex-col gap-2 p-4">
       {[1, 2, 3].map((i) => (
-        <div
-          key={i}
-          className="h-16 bg-gray-200 rounded animate-pulse"
-        ></div>
+        <Skeleton key={i} className="h-16 w-full" />
       ))}
     </div>
   );
@@ -31,6 +30,19 @@ export function ConversationList() {
   const router = useRouter();
   const params = useParams();
   const activeId = params?.id as string | undefined;
+  const prevConversationsLength = useRef(conversations.length);
+
+  // Navigate to new conversation when created
+  useEffect(() => {
+    if (conversations.length > prevConversationsLength.current) {
+      // A new conversation was added, navigate to it
+      const newestConversation = conversations[0]; // Assuming sorted by newest first
+      if (newestConversation) {
+        router.push(`/chat/${newestConversation._id}`);
+      }
+    }
+    prevConversationsLength.current = conversations.length;
+  }, [conversations, router]);
 
   const handleCreateConversation = () => {
     create();

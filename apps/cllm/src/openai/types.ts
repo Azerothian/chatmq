@@ -77,7 +77,42 @@ export interface OpenAIConfig {
   baseUrl: string;
   apiKey?: string;
   defaultModel: string;
+  embeddingModel?: string;
   timeout: number;
+}
+
+// Embedding types
+export interface EmbeddingRequest {
+  input: string | string[];
+  model?: string;
+  encoding_format?: "float" | "base64";
+  dimensions?: number;
+}
+
+export interface EmbeddingData {
+  object: "embedding";
+  embedding: number[];
+  index: number;
+}
+
+export interface EmbeddingResponse {
+  object: "list";
+  data: EmbeddingData[];
+  model: string;
+  usage: {
+    prompt_tokens: number;
+    total_tokens: number;
+  };
+}
+
+export interface EmbeddingResult {
+  embeddings: number[][];
+  model: string;
+  dimensions: number;
+  usage: {
+    prompt_tokens: number;
+    total_tokens: number;
+  };
 }
 
 export interface LLMJob {

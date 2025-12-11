@@ -1,7 +1,12 @@
 "use client";
 
 import type { Message as MessageType } from "@chatmq/shared";
+import { Bot, Info, User } from "lucide-react";
 import React from "react";
+
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Card } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 
 import { ToolCallDisplay } from "./ToolCallDisplay";
 
@@ -18,31 +23,30 @@ export function Message({ message }: MessageProps) {
 
   return (
     <div
-      className={`mb-4 flex ${isUser ? "justify-end" : "justify-start"}`}
+      className={cn("mb-4 flex", isUser ? "justify-end" : "justify-start")}
       data-testid={`message-${message._id}`}
     >
-      <div
-        className={`max-w-[80%] rounded-lg px-4 py-3 ${
+      <Card
+        className={cn(
+          "max-w-[80%] px-4 py-3 border-0",
           isUser
-            ? "bg-blue-600 text-white"
+            ? "bg-primary text-primary-foreground"
             : isSystem
-              ? "bg-gray-200 text-gray-800 italic"
-              : "bg-gray-100 text-gray-900"
-        }`}
+              ? "bg-muted text-muted-foreground italic"
+              : "bg-secondary text-secondary-foreground"
+        )}
       >
         <div className="flex items-start gap-3">
           {!isUser && (
-            <div className="flex-shrink-0 mt-1">
-              <div
-                className={`w-8 h-8 rounded-full flex items-center justify-center ${
-                  isSystem ? "bg-gray-400" : "bg-blue-500"
-                }`}
+            <Avatar className="h-8 w-8 flex-shrink-0">
+              <AvatarFallback
+                className={cn(
+                  isSystem ? "bg-muted-foreground/50" : "bg-primary"
+                )}
               >
-                <span className="text-white text-sm font-semibold">
-                  {isSystem ? "S" : "AI"}
-                </span>
-              </div>
-            </div>
+                {isSystem ? <Info className="h-4 w-4 text-background" /> : <Bot className="h-4 w-4 text-primary-foreground" />}
+              </AvatarFallback>
+            </Avatar>
           )}
           <div className="flex-1 min-w-0">
             <div className="whitespace-pre-wrap break-words">
@@ -54,22 +58,25 @@ export function Message({ message }: MessageProps) {
               </div>
             )}
             {message.tokens && (
-              <div
-                className={`text-xs mt-2 ${isUser ? "text-blue-200" : "text-gray-500"}`}
+              <p
+                className={cn(
+                  "text-xs mt-2",
+                  isUser ? "text-primary-foreground/70" : "text-muted-foreground"
+                )}
               >
                 {message.tokens} tokens
-              </div>
+              </p>
             )}
           </div>
           {isUser && (
-            <div className="flex-shrink-0 mt-1">
-              <div className="w-8 h-8 rounded-full bg-blue-800 flex items-center justify-center">
-                <span className="text-white text-sm font-semibold">U</span>
-              </div>
-            </div>
+            <Avatar className="h-8 w-8 flex-shrink-0">
+              <AvatarFallback className="bg-primary-foreground/20">
+                <User className="h-4 w-4 text-primary-foreground" />
+              </AvatarFallback>
+            </Avatar>
           )}
         </div>
-      </div>
+      </Card>
     </div>
   );
 }

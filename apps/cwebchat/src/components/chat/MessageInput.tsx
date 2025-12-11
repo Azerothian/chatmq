@@ -1,7 +1,11 @@
 "use client";
 
+import { Send } from "lucide-react";
 import React, { useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
+
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 
 interface MessageInputProps {
   onSend: (content: string) => void;
@@ -41,33 +45,33 @@ export function MessageInput({
   return (
     <form
       onSubmit={handleSubmit}
-      className="border-t border-gray-200 bg-white p-4"
+      className="border-t bg-background p-4"
       data-testid="message-input-form"
     >
       <div className="flex gap-3 items-end">
         <div className="flex-1">
-          <textarea
+          <Textarea
             value={content}
             onChange={(e) => setContent(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={placeholder}
             disabled={disabled}
             rows={3}
-            className="w-full px-4 py-3 border border-gray-300 rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:bg-gray-100 disabled:cursor-not-allowed"
+            className="resize-none"
             data-testid="message-input-textarea"
           />
-          <div className="text-xs text-gray-500 mt-1">
+          <p className="text-xs text-muted-foreground mt-1">
             Press Enter to send, Shift+Enter for new line
-          </div>
+          </p>
         </div>
-        <button
+        <Button
           type="submit"
           disabled={disabled || !content.trim()}
-          className="px-6 py-3 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors"
           data-testid="message-input-send-button"
         >
+          <Send className="mr-2 h-4 w-4" />
           Send
-        </button>
+        </Button>
       </div>
     </form>
   );

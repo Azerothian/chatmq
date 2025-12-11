@@ -56,10 +56,17 @@ export function isAdmin(userContext: UserContext): boolean {
  * Check if a user has a specific permission
  */
 export function hasPermission(userContext: UserContext, permission: string): boolean {
+  // Special case: "authenticated" permission is granted to all non-anonymous users
+  if (permission === "authenticated" && isAuthenticated(userContext)) {
+    return true;
+  }
+
   // Get permissions from context (can be in permissions array or roles array)
   const userPermissions = [
     ...(userContext.permissions || []),
     ...userContext.roles,
+    // Add default permissions for authenticated users
+    ...(isAuthenticated(userContext) ? currentConfig.defaultPermissions : []),
   ];
 
   return userPermissions.includes(permission);

@@ -10,21 +10,41 @@ async function globalSetup(config: FullConfig) {
   await seedTestData();
 
   // Create test user and get auth state
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ headless: true });
   const page = await browser.newPage();
 
   try {
-    // Login to Keycloak and save auth state
+    // Login via custom login page -> Keycloak OAuth flow
+    // 1. Go to login page (auto-redirects to Keycloak)
+    console.log('Navigating to login page...');
     await page.goto('http://localhost:3000/login');
-    await page.fill('[name="username"]', 'testuser');
-    await page.fill('[name="password"]', 'testpassword');
-    await page.click('button[type="submit"]');
-    await page.waitForURL('http://localhost:3000/chat');
 
+    // 2. Wait for redirect to Keycloak login page
+    console.log('Waiting for Keycloak login page...');
+    await page.waitForURL(/\/realms\/.*\/protocol\/openid-connect\/auth/, { timeout: 20000 });
+
+    // 3. Fill Keycloak login form
+    console.log('Filling Keycloak login form...');
+    await page.fill('#username', 'testuser');
+    await page.fill('#password', 'testpassword');
+    await page.click('#kc-login');
+
+    // 4. Wait for redirect back to app after successful login
+    console.log('Waiting for redirect to app...');
+    await page.waitForURL(/localhost:3000/, { timeout: 15000 });
+
+    // 5. Verify we're logged in by checking for session
+    console.log('Verifying login success...');
+    await page.waitForTimeout(1000); // Give session time to establish
+
+    // Save auth state (cookies, localStorage)
     await page.context().storageState({ path: 'auth-state.json' });
     console.log('Auth state saved successfully');
   } catch (error) {
     console.error('Failed to save auth state:', error);
+    // Take a screenshot for debugging
+    await page.screenshot({ path: 'auth-failure-screenshot.png' });
+    console.log('Screenshot saved to auth-failure-screenshot.png');
     // Continue even if auth fails - some tests may not require auth
   } finally {
     await browser.close();
@@ -34,8 +54,9 @@ async function globalSetup(config: FullConfig) {
 }
 
 async function waitForServices() {
+  // Note: cserv uses SocketCluster which is WebSocket-only, so we can't health check it via HTTP
+  // We rely on the app starting script to ensure cserv is up before tests run
   const services = [
-    { name: 'cserv', url: 'http://localhost:8000/health' },
     { name: 'cwebchat', url: 'http://localhost:3000' },
     { name: 'keycloak', url: 'http://localhost:8080' },
   ];
@@ -47,8 +68,8 @@ async function waitForServices() {
     for (let i = 0; i < 30; i++) {
       try {
         const response = await fetch(service.url);
-        if (response.ok || response.status === 404) {
-          // 404 is okay for some services
+        // Any response means the service is up
+        if (response.ok || response.status === 400 || response.status === 404 || response.status === 307) {
           healthy = true;
           console.log(`${service.name} is healthy`);
           break;

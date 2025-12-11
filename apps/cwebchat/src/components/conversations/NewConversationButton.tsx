@@ -1,5 +1,9 @@
 "use client";
 
+import { Plus } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+
 interface NewConversationButtonProps {
   onClick: () => void;
 }
@@ -9,26 +13,14 @@ interface NewConversationButtonProps {
  */
 export function NewConversationButton({ onClick }: NewConversationButtonProps) {
   return (
-    <button
+    <Button
       onClick={onClick}
-      className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+      className="w-full"
       aria-label="Create new conversation"
+      data-testid="new-conversation"
     >
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        className="h-5 w-5"
-        fill="none"
-        viewBox="0 0 24 24"
-        stroke="currentColor"
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth={2}
-          d="M12 4v16m8-8H4"
-        />
-      </svg>
-      <span className="font-medium">New Chat</span>
-    </button>
+      <Plus className="mr-2 h-5 w-5" />
+      New Chat
+    </Button>
   );
 }

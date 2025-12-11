@@ -1,9 +1,13 @@
 "use client";
 
 import type { Conversation } from "@chatmq/shared";
+import { Archive, Pencil } from "lucide-react";
 import { useState } from "react";
 
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useConversations } from "@/hooks/useConversations";
+import { cn } from "@/lib/utils";
 
 interface ConversationItemProps {
   conversation: Conversation;
@@ -41,15 +45,16 @@ function TitleEditor({
   };
 
   return (
-    <input
+    <Input
       type="text"
       value={title}
       onChange={(e) => setTitle(e.target.value)}
       onBlur={handleSave}
       onKeyDown={handleKeyDown}
-      className="w-full px-2 py-1 border rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
+      className="h-8"
       autoFocus
       onClick={(e) => e.stopPropagation()}
+      data-testid="conversation-title-input"
     />
   );
 }
@@ -98,12 +103,14 @@ export function ConversationItem({
 
   return (
     <div
-      className={`group relative p-3 cursor-pointer hover:bg-gray-100 transition-colors ${
-        isActive ? "bg-blue-50 border-l-4 border-blue-500" : ""
-      }`}
+      className={cn(
+        "group relative p-3 cursor-pointer hover:bg-accent transition-colors rounded-md",
+        isActive && "bg-accent border-l-4 border-primary"
+      )}
       onClick={onClick}
       onMouseEnter={() => setShowActions(true)}
       onMouseLeave={() => setShowActions(false)}
+      data-testid={`conversation-item-${conversation._id}`}
     >
       {isEditing ? (
         <TitleEditor
@@ -114,57 +121,40 @@ export function ConversationItem({
         <>
           <div className="flex items-start justify-between gap-2">
             <div className="flex-1 min-w-0">
-              <div className="font-medium truncate text-sm">
+              <p
+                className="font-medium truncate text-sm"
+                data-testid={`conversation-title-${conversation._id}`}
+              >
                 {conversation.title || "New Conversation"}
-              </div>
-              <div className="text-xs text-gray-500 mt-1">
+              </p>
+              <p className="text-xs text-muted-foreground mt-1">
                 {formatRelativeTime(conversation.updatedAt)}
-              </div>
+              </p>
             </div>
             {showActions && !isActive && (
               <div className="flex gap-1 flex-shrink-0">
-                <button
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7"
                   onClick={handleEditClick}
-                  className="p-1 hover:bg-gray-200 rounded text-gray-600"
                   title="Edit title"
                   aria-label="Edit conversation title"
+                  data-testid={`conversation-edit-${conversation._id}`}
                 >
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    className="h-4 w-4"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"
-                    />
-                  </svg>
-                </button>
-                <button
+                  <Pencil className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7"
                   onClick={handleArchiveClick}
-                  className="p-1 hover:bg-gray-200 rounded text-gray-600"
                   title="Archive conversation"
                   aria-label="Archive conversation"
+                  data-testid={`conversation-archive-${conversation._id}`}
                 >
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    className="h-4 w-4"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"
-                    />
-                  </svg>
-                </button>
+                  <Archive className="h-4 w-4" />
+                </Button>
               </div>
             )}
           </div>

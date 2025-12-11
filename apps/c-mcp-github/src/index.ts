@@ -3,10 +3,18 @@ import {
   createServiceClient,
   getCservConfigFromEnv,
   formatError,
+  createMetricsServer,
+  Counter,
+  Gauge,
 } from "@chatmq/shared";
 import type { AGClientSocket } from "socketcluster-client";
 
 import { GitHubClient } from "./github/client.js";
+
+// GitHub client reference for health check
+let githubClientRef: GitHubClient | null = null;
+// Socket reference for health check
+let socketRef: AGClientSocket | null = null;
 import type {
   GetIssueParams,
   CreateIssueParams,
@@ -28,6 +36,7 @@ interface GitHubConfig {
   cservPort: number;
   githubToken: string;
   repositories: string[];
+  metricsPort: number;
 }
 
 // Function definitions to register on cserv
@@ -90,16 +99,88 @@ export async function createClient(config: GitHubConfig): Promise<{
   githubClient: GitHubClient;
   stopHeartbeat: () => void;
 }> {
+  // Initialize metrics server with health check
+  const { registry } = createMetricsServer({
+    serviceName: "c-mcp-github",
+    port: config.metricsPort,
+    healthCheck: async () => {
+      const details: Record<string, unknown> = {};
+      let healthy = true;
+
+      // Check GitHub API connectivity
+      if (githubClientRef) {
+        try {
+          const rateLimit = await githubClientRef.getRateLimit();
+          details.github = "connected";
+          details.rateLimitRemaining = rateLimit.remaining;
+          details.rateLimitReset = new Date(rateLimit.reset * 1000).toISOString();
+        } catch {
+          details.github = "disconnected";
+          healthy = false;
+        }
+      } else {
+        details.github = "not_initialized";
+        healthy = false;
+      }
+
+      // Check cserv connectivity
+      if (socketRef) {
+        const state = (socketRef as unknown as { state: string }).state;
+        details.cserv = state === "open" ? "connected" : "disconnected";
+        if (state !== "open") {
+          healthy = false;
+        }
+      } else {
+        details.cserv = "not_initialized";
+        healthy = false;
+      }
+
+      return { healthy, details };
+    },
+  });
+
+  // Initialize metrics
+  const githubRequestsTotal = new Counter({
+    name: "mcp_github_requests_total",
+    help: "Total GitHub API requests",
+    labelNames: ["operation"],
+    registers: [registry],
+  });
+
+  const githubErrorsTotal = new Counter({
+    name: "mcp_github_errors_total",
+    help: "Total GitHub API errors",
+    labelNames: ["operation"],
+    registers: [registry],
+  });
+
+  const githubRateLimitRemaining = new Gauge({
+    name: "mcp_github_rate_limit_remaining",
+    help: "GitHub API rate limit remaining",
+    registers: [registry],
+  });
+
   // Initialize GitHub client
   const githubClient = new GitHubClient(
     config.githubToken,
     config.repositories
   );
+  githubClientRef = githubClient; // Store for health check
 
   console.warn(
     "[c-mcp-github] GitHub client initialized for repos:",
     config.repositories
   );
+
+  // Update rate limit metric periodically
+  setInterval(async () => {
+    try {
+      const rateLimit = await githubClient.getRateLimit();
+      githubRateLimitRemaining.set(rateLimit.remaining);
+    } catch {
+      // Ignore errors
+    }
+  }, 60000); // Every minute
 
   // Connect to cserv using shared client utility
   const { socket, stopHeartbeat } = await createServiceClient({
@@ -109,6 +190,7 @@ export async function createClient(config: GitHubConfig): Promise<{
     serviceVersion: "0.0.1",
     functions,
   });
+  socketRef = socket; // Store for health check
 
   // Register RPC handlers
   setupRPCHandlers(socket, githubClient);
@@ -339,6 +421,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     ...getCservConfigFromEnv(),
     githubToken: process.env.GITHUB_TOKEN || "",
     repositories: (process.env.GITHUB_REPOS || "").split(",").filter(Boolean),
+    metricsPort: parseInt(process.env.METRICS_PORT || "9095", 10),
   };
 
   if (!config.githubToken) {

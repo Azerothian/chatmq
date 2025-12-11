@@ -17,6 +17,7 @@ export interface MCPRouterConfig {
   cservHost: string;
   cservPort: number;
   servers: MCPServerConfig[];
+  metricsPort: number;
 }
 
 /**

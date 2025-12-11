@@ -2,6 +2,9 @@
 
 import { signIn } from "next-auth/react";
 
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+
 interface LoginButtonProps {
   className?: string;
   children?: React.ReactNode;
@@ -12,7 +15,7 @@ interface LoginButtonProps {
  * Login button component that redirects to Keycloak login
  */
 export function LoginButton({
-  className = "",
+  className,
   children = "Sign In",
   callbackUrl = "/",
 }: LoginButtonProps) {
@@ -21,13 +24,13 @@ export function LoginButton({
   };
 
   return (
-    <button
+    <Button
       onClick={handleLogin}
-      className={className}
+      className={cn(className)}
       type="button"
       data-testid="login-button"
     >
       {children}
-    </button>
+    </Button>
   );
 }

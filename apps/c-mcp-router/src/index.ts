@@ -1,5 +1,5 @@
 import type { FunctionRegistration } from "@chatmq/shared";
-import { getCservConfigFromEnv, startHeartbeat } from "@chatmq/shared";
+import { getCservConfigFromEnv, startHeartbeat, createMetricsServer, Counter, Gauge } from "@chatmq/shared";
 import type { AGClientSocket } from "socketcluster-client";
 import socketClusterClient from "socketcluster-client";
 
@@ -7,6 +7,9 @@ import { setupHealthHandler } from "./handlers/health.js";
 import { setupToolHandlers } from "./handlers/tools.js";
 import { MCPRegistry } from "./mcp/registry.js";
 import type { MCPRouterConfig } from "./mcp/types.js";
+
+// Socket reference for health check
+let socketConnection: AGClientSocket | null = null;
 
 /**
  * Create and initialize the MCP router client
@@ -17,6 +20,59 @@ export async function createClient(config: MCPRouterConfig): Promise<{
   stopHeartbeat: () => void;
 }> {
   const registry = new MCPRegistry();
+
+  // Initialize metrics server with health check
+  const { registry: metricsRegistry } = createMetricsServer({
+    serviceName: "c-mcp-router",
+    port: config.metricsPort,
+    healthCheck: async () => {
+      const details: Record<string, unknown> = {};
+      let healthy = true;
+
+      // Check cserv connectivity
+      if (socketConnection) {
+        const state = (socketConnection as unknown as { state: string }).state;
+        details.cserv = state === "open" ? "connected" : "disconnected";
+        if (state !== "open") {
+          healthy = false;
+        }
+      } else {
+        details.cserv = "not_initialized";
+        healthy = false;
+      }
+
+      // Get MCP server status
+      const servers = registry.getServerStatus();
+      details.mcpServers = servers;
+      const connectedCount = servers.filter(s => s.status === "connected").length;
+      if (connectedCount === 0 && servers.length > 0) {
+        healthy = false;
+      }
+
+      return { healthy, details };
+    },
+  });
+
+  // Initialize metrics
+  const mcpRequestsTotal = new Counter({
+    name: "mcp_router_requests_total",
+    help: "Total MCP tool requests",
+    labelNames: ["server", "tool"],
+    registers: [metricsRegistry],
+  });
+
+  const mcpErrorsTotal = new Counter({
+    name: "mcp_router_errors_total",
+    help: "Total MCP routing errors",
+    labelNames: ["server", "tool"],
+    registers: [metricsRegistry],
+  });
+
+  const mcpServersConnected = new Gauge({
+    name: "mcp_servers_connected",
+    help: "Number of connected MCP servers",
+    registers: [metricsRegistry],
+  });
 
   // Register all configured MCP servers
   for (const serverConfig of config.servers) {
@@ -32,6 +88,15 @@ export async function createClient(config: MCPRouterConfig): Promise<{
       );
     }
   }
+
+  // Update server connected count
+  const updateServerMetrics = () => {
+    const servers = registry.getServerStatus();
+    const connectedCount = servers.filter(s => s.status === "connected").length;
+    mcpServersConnected.set(connectedCount);
+  };
+  updateServerMetrics();
+  setInterval(updateServerMetrics, 10000); // Update every 10 seconds
 
   // Get all tools from all MCP servers
   const tools = registry.getAllTools();
@@ -53,6 +118,7 @@ export async function createClient(config: MCPRouterConfig): Promise<{
     hostname: config.cservHost,
     port: config.cservPort,
   });
+  socketConnection = socket; // Store for health check
 
   // Wait for connection
   await new Promise<void>((resolve, reject) => {
@@ -137,6 +203,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const config: MCPRouterConfig = {
     ...getCservConfigFromEnv(),
     servers: mcpServers,
+    metricsPort: parseInt(process.env.METRICS_PORT || "9094", 10),
   };
 
   if (config.servers.length === 0) {

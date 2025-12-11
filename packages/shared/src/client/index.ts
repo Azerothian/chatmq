@@ -31,6 +31,8 @@ export interface ServiceClientResult {
   socket: AGClientSocket;
   /** Function to stop the heartbeat */
   stopHeartbeat: () => void;
+  /** Function to check if connected to cserv */
+  isConnected: () => boolean;
 }
 
 /**
@@ -89,6 +91,7 @@ export async function createServiceClient(
   return {
     socket,
     stopHeartbeat: () => clearInterval(heartbeatTimer),
+    isConnected: () => socket.state === "open",
   };
 }
 

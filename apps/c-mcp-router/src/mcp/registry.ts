@@ -118,6 +118,16 @@ export class MCPRegistry {
   }
 
   /**
+   * Get status of all servers for metrics/health check
+   */
+  getServerStatus(): Array<{ name: string; status: string }> {
+    return Array.from(this.clients.keys()).map((name) => ({
+      name,
+      status: this.healthStatus.get(name) ? "connected" : "disconnected",
+    }));
+  }
+
+  /**
    * Start periodic health check for a server
    */
   private startHealthCheck(config: MCPServerConfig): void {
