@@ -51,8 +51,8 @@ interface DataConfig {
 }
 
 // Metrics (will be initialized in createClient)
-let dbOperationsTotal: Counter;
-let dbErrorsTotal: Counter;
+let _dbOperationsTotal: Counter;
+let _dbErrorsTotal: Counter;
 
 // DB connections for health check
 let mongoConnection: MongoClient | null = null;
@@ -402,11 +402,24 @@ async function createClient(config: DataConfig): Promise<{
       // Create document record
       const result = await ingestDocument(params, context, collections.kbDocuments);
 
-      // Add job to cingest queue via cserv
-      await socket.invoke("ingest.queue.add", {
-        documentId: result.documentId,
-        userId: context.userId,
+      // Add job to cingest queue via cserv RPC proxy
+      // Use "rpc" procedure with method name to route through cserv's RPC proxy
+      const queueResponse = await socket.invoke("rpc", {
+        method: "ingest.queue.add",
+        params: {
+          documentId: result.documentId,
+          userId: context.userId,
+        },
       });
+
+      // Check for RPC errors
+      if (queueResponse && typeof queueResponse === "object" && "success" in queueResponse) {
+        const rpcResp = queueResponse as { success: boolean; error?: { message: string } };
+        if (!rpcResp.success) {
+          console.error("[cdata] Failed to queue ingestion job:", rpcResp.error?.message);
+          // Don't throw - document was created, just log the queue failure
+        }
+      }
 
       return result;
     },

@@ -1,0 +1,110 @@
+name: Docker Build & Push
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_PREFIX: ${{ github.repository_owner }}/chatmq
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Build and push all application images
+  build:
+    name: Build ${{ matrix.app }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    strategy:
+      fail-fast: false
+      matrix:
+        app:
+          - cserv
+          - cdata
+          - cllm
+          - cingest
+          - c-mcp-router
+          - c-mcp-github
+          - cwebchat
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Container Registry
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-${{ matrix.app }}
+          tags: |
+            type=ref,event=branch
+            type=ref,event=pr
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,prefix=
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and push
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./apps/${{ matrix.app }}/Dockerfile
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          platforms: linux/amd64,linux/arm64
+
+  # Validate all images can be built on PRs
+  validate:
+    name: Validate Docker builds
+    runs-on: ubuntu-latest
+    needs: build
+    if: github.event_name == 'pull_request'
+    steps:
+      - name: Validation complete
+        run: echo "All Docker images built successfully"
+
+  # Create release summary on tag push
+  release-summary:
+    name: Release Summary
+    runs-on: ubuntu-latest
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - name: Create release summary
+        run: |
+          echo "## Docker Images Published" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "The following images have been published to \`${{ env.REGISTRY }}\`:" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Service | Image |" >> $GITHUB_STEP_SUMMARY
+          echo "|---------|-------|" >> $GITHUB_STEP_SUMMARY
+          echo "| cserv | \`${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-cserv:${{ github.ref_name }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| cdata | \`${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-cdata:${{ github.ref_name }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| cllm | \`${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-cllm:${{ github.ref_name }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| cingest | \`${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-cingest:${{ github.ref_name }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| c-mcp-router | \`${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-c-mcp-router:${{ github.ref_name }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| c-mcp-github | \`${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-c-mcp-github:${{ github.ref_name }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| cwebchat | \`${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-cwebchat:${{ github.ref_name }}\` |" >> $GITHUB_STEP_SUMMARY

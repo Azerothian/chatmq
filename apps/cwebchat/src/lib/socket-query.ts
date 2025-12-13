@@ -10,6 +10,30 @@ import {
 import { useSocket } from "@/hooks/useSocket";
 
 /**
+ * RPC Response format from cserv
+ */
+interface RPCResponse<T> {
+  success: boolean;
+  data?: T;
+  error?: {
+    code: string;
+    message: string;
+  };
+}
+
+/**
+ * Unwrap RPC response, throwing error if not successful
+ */
+function unwrapRPCResponse<T>(response: RPCResponse<T>): T {
+  if (!response.success) {
+    const error = new Error(response.error?.message || "RPC call failed");
+    (error as Error & { code?: string }).code = response.error?.code;
+    throw error;
+  }
+  return response.data as T;
+}
+
+/**
  * Hook to fetch data via socket using TanStack Query
  * @param queryKey - Query key for caching
  * @param event - Socket event name
@@ -32,7 +56,10 @@ export function useSocketQuery<TData = unknown, TError = Error>(
   return useQuery<TData, TError>({
     ...options,
     queryKey,
-    queryFn: () => invoke<TData>(event, params),
+    queryFn: async () => {
+      const response = await invoke<RPCResponse<TData>>(event, params);
+      return unwrapRPCResponse(response);
+    },
     enabled,
   });
 }
@@ -50,7 +77,10 @@ export function useSocketMutation<TData = unknown, TVariables = unknown>(
   const { invoke } = useSocket();
 
   return useMutation<TData, Error, TVariables>({
-    mutationFn: (variables) => invoke<TData>(event, variables),
+    mutationFn: async (variables) => {
+      const response = await invoke<RPCResponse<TData>>(event, variables);
+      return unwrapRPCResponse(response);
+    },
     ...options,
   });
 }

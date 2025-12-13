@@ -18,6 +18,39 @@ if [ -f "$ROOT_DIR/.env.test" ]; then
   export $(cat "$ROOT_DIR/.env.test" | grep -v '^#' | xargs)
 fi
 
+# Kill any existing processes on required ports before starting
+echo -e "${YELLOW}Cleaning up any existing processes...${NC}"
+# Kill by process name first
+pkill -9 -f "tsx.*watch" 2>/dev/null || true
+pkill -9 -f "tsx watch" 2>/dev/null || true
+pkill -9 -f "tsx server" 2>/dev/null || true
+pkill -9 -f "next" 2>/dev/null || true
+sleep 2
+# Then kill by port - try multiple times to ensure sockets are released
+for attempt in 1 2 3 4 5; do
+  lsof -ti:3000 2>/dev/null | xargs -r kill -9 2>/dev/null || true
+  lsof -ti:8000 2>/dev/null | xargs -r kill -9 2>/dev/null || true
+  lsof -ti:9090 2>/dev/null | xargs -r kill -9 2>/dev/null || true
+  lsof -ti:9091 2>/dev/null | xargs -r kill -9 2>/dev/null || true
+  lsof -ti:9092 2>/dev/null | xargs -r kill -9 2>/dev/null || true
+  lsof -ti:9093 2>/dev/null | xargs -r kill -9 2>/dev/null || true
+  sleep 2
+done
+# Extra wait for socket cleanup
+sleep 5
+
+# Verify all ports are free
+echo "Verifying ports are free..."
+for port in 3000 8000 9090 9091 9092 9093; do
+  if lsof -ti:$port >/dev/null 2>&1; then
+    echo -e "${RED}Port $port is still in use!${NC}"
+    lsof -i:$port 2>/dev/null || true
+    exit 1
+  fi
+done
+echo "All ports are free"
+echo "Process cleanup complete"
+
 # Create .env.local for cwebchat (Next.js needs it as a file)
 create_cwebchat_env() {
   local env_file="$ROOT_DIR/apps/cwebchat/.env.local"
@@ -115,11 +148,18 @@ cleanup() {
 
   # Stop applications (suppress output since SIGTERM is expected)
   echo "Stopping applications..."
+  # Kill all tsx processes (cserv, cdata, cllm, cingest, cwebchat server)
   pkill -f "tsx watch" 2>/dev/null
+  pkill -f "tsx server.ts" 2>/dev/null
   pkill -f "next dev" 2>/dev/null
 
   # Wait a moment for processes to terminate
   sleep 2
+
+  # Force kill any remaining processes on our ports
+  for port in 3000 8000 9090 9091 9092 9093; do
+    lsof -ti:$port 2>/dev/null | xargs -r kill -9 2>/dev/null || true
+  done
 
   # Stop test dependencies
   echo "Stopping test dependencies..."
@@ -163,7 +203,7 @@ echo -e "${YELLOW}Starting applications...${NC}"
 
 # Start cserv first - it's the central message broker
 # Use dotenv-cli to ensure environment variables are loaded
-pnpm dotenv -e .env.test -- pnpm --filter @chatmq/cserv dev > /dev/null 2>&1 &
+pnpm dotenv -e .env.test -- pnpm --filter @chatmq/cserv dev > /tmp/cserv.log 2>&1 &
 CSERV_PID=$!
 
 # Wait for cserv to be ready before starting dependent services
@@ -171,12 +211,16 @@ CSERV_PID=$!
 echo -e "${YELLOW}Waiting for cserv to be ready...${NC}"
 wait_for_url "http://localhost:9091/health" "cserv" 30
 
+# Wait for mock OpenAI service to be ready (needed by cllm)
+echo -e "${YELLOW}Waiting for mock OpenAI service...${NC}"
+wait_for_url "http://localhost:11435/health" "mock-openai" 30
+
 # Start services that connect to cserv
-pnpm dotenv -e .env.test -- pnpm --filter @chatmq/cdata dev > /dev/null 2>&1 &
+pnpm dotenv -e .env.test -- pnpm --filter @chatmq/cdata dev > /tmp/cdata.log 2>&1 &
 CDATA_PID=$!
-pnpm dotenv -e .env.test -- pnpm --filter @chatmq/cllm dev > /dev/null 2>&1 &
+pnpm dotenv -e .env.test -- pnpm --filter @chatmq/cllm dev > /tmp/cllm.log 2>&1 &
 CLLM_PID=$!
-pnpm dotenv -e .env.test -- pnpm --filter @chatmq/cingest dev > /dev/null 2>&1 &
+pnpm dotenv -e .env.test -- pnpm --filter @chatmq/cingest dev > /tmp/cingest.log 2>&1 &
 CINGEST_PID=$!
 
 # Wait for services to be healthy (connected to cserv)
@@ -185,13 +229,24 @@ wait_for_service_healthy "http://localhost:9092/health" "cdata" 30
 wait_for_service_healthy "http://localhost:9090/health" "cllm" 30
 wait_for_service_healthy "http://localhost:9093/health" "cingest" 30
 
-# Start cwebchat with Socket.io server (full real-time features)
-pnpm dotenv -e .env.test -- pnpm --filter @chatmq/cwebchat dev:socket > /dev/null 2>&1 &
+# Start cwebchat with custom Socket.io server in production mode
+# Note: We run 'next start' with the custom server rather than 'next dev' because:
+# 1. The custom server in dev mode has clientReferenceManifest issues in Next.js 15.5.7
+# 2. Socket.io IS needed for e2e tests since all backend communication uses it
+# The build was already done above by 'pnpm build', so we can run the production server
+echo -e "${YELLOW}Starting cwebchat with Socket.io server...${NC}"
+cd "$ROOT_DIR/apps/cwebchat"
+NODE_ENV=production pnpm dotenv -e "$ROOT_DIR/.env.test" -- tsx server.ts > /tmp/cwebchat.log 2>&1 &
 CWEBCHAT_PID=$!
+cd "$ROOT_DIR"
 
 # Wait for applications to be ready (poll instead of fixed sleep)
 echo -e "${YELLOW}Waiting for applications to be ready...${NC}"
-wait_for_url "http://localhost:3000" "cwebchat" 60
+
+# Wait for cwebchat to be healthy (connected to cserv)
+# Uses the /api/health endpoint which returns 200 only when connected to cserv
+wait_for_service_healthy "http://localhost:3000/api/health" "cwebchat" 60
+
 wait_for_url "http://localhost:8080" "keycloak" 30
 
 # Run E2E tests
@@ -206,6 +261,12 @@ if [ $TEST_EXIT_CODE -eq 0 ]; then
   echo -e "${GREEN}E2E tests passed!${NC}"
 else
   echo -e "${RED}E2E tests failed!${NC}"
+  echo -e "${YELLOW}Service logs (tail):${NC}"
+  echo "--- cserv ---" && tail -30 /tmp/cserv.log 2>/dev/null || true
+  echo "--- cdata ---" && tail -30 /tmp/cdata.log 2>/dev/null || true
+  echo "--- cllm ---" && tail -30 /tmp/cllm.log 2>/dev/null || true
+  echo "--- cingest ---" && tail -30 /tmp/cingest.log 2>/dev/null || true
+  echo "--- cwebchat ---" && tail -30 /tmp/cwebchat.log 2>/dev/null || true
 fi
 
 exit $TEST_EXIT_CODE

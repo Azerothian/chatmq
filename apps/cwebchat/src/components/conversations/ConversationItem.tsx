@@ -131,7 +131,7 @@ export function ConversationItem({
                 {formatRelativeTime(conversation.updatedAt)}
               </p>
             </div>
-            {showActions && !isActive && (
+            {showActions && (
               <div className="flex gap-1 flex-shrink-0">
                 <Button
                   variant="ghost"

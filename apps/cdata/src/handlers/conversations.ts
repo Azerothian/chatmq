@@ -20,6 +20,7 @@ export interface ListConversationsParams {
 export interface UpdateConversationParams {
   id: string;
   title?: string;
+  status?: "active" | "archived";
   metadata?: Partial<Conversation["metadata"]>;
 }
 
@@ -162,6 +163,10 @@ export async function updateConversation(
 
   if (params.title !== undefined) {
     update.title = params.title;
+  }
+
+  if (params.status !== undefined) {
+    update.status = params.status;
   }
 
   if (params.metadata) {

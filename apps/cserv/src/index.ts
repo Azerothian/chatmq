@@ -49,6 +49,9 @@ let keycloakSync: KeycloakSync | null = null;
   }
 })();
 
+// Track server state for health check
+let httpServerListening = false;
+
 function createServer(config: ServerConfig): AGServer {
   // Initialize metrics server with health check
   const { registry } = createMetricsServer({
@@ -56,9 +59,11 @@ function createServer(config: ServerConfig): AGServer {
     port: config.metricsPort,
     healthCheck: async () => {
       const onlineClients = Array.from(clients.values()).filter(c => c.online).length;
+      const healthy = httpServerListening;
       return {
-        healthy: true,
+        healthy,
         details: {
+          server: httpServerListening ? "listening" : "not_listening",
           connectedClients: onlineClients,
           registeredFunctions: functionRegistry.size,
         },
@@ -140,7 +145,13 @@ function createServer(config: ServerConfig): AGServer {
   })();
 
   httpServer.listen(config.port, () => {
+    httpServerListening = true;
     console.warn(`[cserv] SocketCluster server listening on port ${config.port}`);
+  });
+
+  httpServer.on("close", () => {
+    httpServerListening = false;
+    console.warn("[cserv] HTTP server closed");
   });
 
   return agServer;
@@ -288,6 +299,10 @@ function handleConnection(socket: AGServerSocket, config: ServerConfig): void {
       try {
         let userContext: UserContext;
 
+        // Check if the caller is a registered service (for service-to-service calls)
+        const callerClient = clients.get(socket.id);
+        const isCallerService = callerClient?.name !== undefined && callerClient.functions.length > 0;
+
         // If a token is provided in the request, validate it
         // This allows proxy servers to pass tokens on behalf of users
         if (token && config.jwt) {
@@ -298,6 +313,7 @@ function handleConnection(socket: AGServerSocket, config: ServerConfig): void {
             email: validatedContext.email,
             permissions: validatedContext.permissions,
             anonymous: validatedContext.anonymous,
+            isService: isCallerService,
           };
         } else {
           // Fall back to socket's authenticated context
@@ -307,6 +323,7 @@ function handleConnection(socket: AGServerSocket, config: ServerConfig): void {
             email: socket.userContext?.email,
             permissions: socket.userContext?.permissions,
             anonymous: socket.userContext?.anonymous ?? (socket.userContext?.userId === "anonymous"),
+            isService: isCallerService,
           };
         }
 

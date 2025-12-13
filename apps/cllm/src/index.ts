@@ -35,6 +35,8 @@ let errorCount: Counter;
 let redisConnection: Redis | null = null;
 // cserv socket for health check
 let cservSocket: AGClientSocket | null = null;
+// BullMQ worker for health check
+let llmWorker: Worker<LLMJob> | null = null;
 
 // Function definitions to register on cserv
 const functions: FunctionRegistration[] = [
@@ -57,7 +59,7 @@ async function createClient(config: LLMConfig): Promise<{
     serviceName: "cllm",
     port: config.metricsPort,
     healthCheck: async () => {
-      const details: Record<string, string> = {};
+      const details: Record<string, unknown> = {};
       let healthy = true;
 
       // Check cserv connection
@@ -84,6 +86,22 @@ async function createClient(config: LLMConfig): Promise<{
         }
       } else {
         details.redis = "not_initialized";
+        healthy = false;
+      }
+
+      // Check BullMQ worker status
+      if (llmWorker) {
+        if (llmWorker.isRunning()) {
+          details.worker = "running";
+        } else if (llmWorker.isPaused()) {
+          details.worker = "paused";
+          healthy = false;
+        } else {
+          details.worker = "stopped";
+          healthy = false;
+        }
+      } else {
+        details.worker = "not_initialized";
         healthy = false;
       }
 
@@ -229,6 +247,7 @@ async function createClient(config: LLMConfig): Promise<{
     },
     { connection: redis, concurrency: 5 }
   );
+  llmWorker = worker; // Store for health check
 
   // Handle failed jobs - move to dead letter queue
   worker.on("failed", async (job, error) => {

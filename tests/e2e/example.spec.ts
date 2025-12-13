@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { loginAs, useAuthState } from './helpers/auth';
+import { useAuthState } from './helpers/auth';
 
 test.describe('Example E2E Tests', () => {
   test('should load the homepage', async ({ page }) => {
@@ -28,12 +28,15 @@ test.describe('Example E2E Tests', () => {
   });
 
   test.describe('Unauthenticated tests', () => {
+    // Use a fresh context without saved auth state
+    test.use({ storageState: { cookies: [], origins: [] } });
+
     test('should redirect to login when accessing protected route', async ({
       page,
     }) => {
       await page.goto('/chat');
-      // Should redirect to login
-      await expect(page).toHaveURL(/.*login/);
+      // Should redirect to login page or OAuth provider (Keycloak)
+      await expect(page).toHaveURL(/(.*login|.*keycloak.*)/, { timeout: 10000 });
     });
   });
 });

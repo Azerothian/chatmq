@@ -76,6 +76,7 @@ export function KBDocumentDetail({ documentId }: KBDocumentDetailProps) {
           <button
             onClick={handleDelete}
             disabled={isDeleting}
+            data-testid="kb-delete-button"
             className="ml-4 px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50 rounded-md disabled:opacity-50"
           >
             {isDeleting ? "Deleting..." : "Delete"}

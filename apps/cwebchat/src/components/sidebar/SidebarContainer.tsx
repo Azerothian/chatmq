@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { usePathname } from "next/navigation";
+import { useState, useEffect } from "react";
 
 import { ConversationList } from "@/components/conversations/ConversationList";
 import { KBPanel } from "@/components/knowledge-base/KBPanel";
@@ -11,9 +12,23 @@ import { SidebarNav, type SidebarView } from "./SidebarNav";
 /**
  * Container component that manages sidebar view state
  * Renders ConversationList or KBPanel based on active view
+ * Syncs with URL path to show correct tab when navigating directly
  */
 export function SidebarContainer() {
-  const [activeView, setActiveView] = useState<SidebarView>("conversations");
+  const pathname = usePathname();
+  const [activeView, setActiveView] = useState<SidebarView>(() => {
+    // Initialize based on current path
+    return pathname?.startsWith("/kb") ? "kb" : "conversations";
+  });
+
+  // Sync active view with URL path changes
+  useEffect(() => {
+    if (pathname?.startsWith("/kb")) {
+      setActiveView("kb");
+    } else if (pathname?.startsWith("/chat")) {
+      setActiveView("conversations");
+    }
+  }, [pathname]);
 
   return (
     <div className="flex flex-col h-full bg-background border-r">

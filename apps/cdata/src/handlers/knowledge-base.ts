@@ -317,27 +317,19 @@ export async function updateDocumentStatus(
     updateData.totalTokens = updates.totalTokens;
   }
 
+  // Build update operations - use $unset to clear internal processing data when done
+  const updateOps: any = { $set: updateData };
+
   // Clear internal processing data when status changes to ready or failed
   if (status === "ready" || status === "failed") {
-    updateData["metadata._rawContent"] = null;
-    updateData["metadata._fileData"] = null;
-    updateData["metadata._fileName"] = null;
+    updateOps.$unset = {
+      "metadata._rawContent": "",
+      "metadata._fileData": "",
+      "metadata._fileName": "",
+    };
   }
 
-  await documentsCollection.updateOne(
-    { _id: objectId } as any,
-    {
-      $set: updateData,
-      $unset:
-        status === "ready" || status === "failed"
-          ? {
-              "metadata._rawContent": "",
-              "metadata._fileData": "",
-              "metadata._fileName": "",
-            }
-          : {},
-    }
-  );
+  await documentsCollection.updateOne({ _id: objectId } as any, updateOps);
 }
 
 // ============================================================================

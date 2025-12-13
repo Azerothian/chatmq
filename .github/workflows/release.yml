@@ -5,35 +5,61 @@ on:
     tags:
       - 'v*'
 
+env:
+  REGISTRY: ghcr.io
+  IMAGE_PREFIX: ${{ github.repository_owner }}/chatmq
+
 jobs:
-  build:
+  release:
+    name: Create Release
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v2
         with:
-          version: 9
+          fetch-depth: 0
 
-      - uses: actions/setup-node@v4
+      - name: Get version
+        id: version
+        run: echo "version=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
+
+      - name: Generate changelog
+        id: changelog
+        uses: orhun/git-cliff-action@v3
         with:
-          node-version: 20
-          cache: 'pnpm'
+          config: cliff.toml
+          args: --latest --strip header
+        continue-on-error: true
 
-      - run: pnpm install
-      - run: pnpm build
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v1
+        with:
+          name: Release ${{ github.ref_name }}
+          body: |
+            ## ChatMQ ${{ github.ref_name }}
 
-      - name: Build Docker images
-        run: |
-          docker build -t chatmq/cserv:${{ github.ref_name }} -f apps/cserv/Dockerfile .
-          docker build -t chatmq/cdata:${{ github.ref_name }} -f apps/cdata/Dockerfile .
-          docker build -t chatmq/cllm:${{ github.ref_name }} -f apps/cllm/Dockerfile .
-          docker build -t chatmq/cwebchat:${{ github.ref_name }} -f apps/cwebchat/Dockerfile .
+            ### Docker Images
 
-      - name: Push Docker images
-        run: |
-          echo ${{ secrets.DOCKER_PASSWORD }} | docker login -u ${{ secrets.DOCKER_USERNAME }} --password-stdin
-          docker push chatmq/cserv:${{ github.ref_name }}
-          docker push chatmq/cdata:${{ github.ref_name }}
-          docker push chatmq/cllm:${{ github.ref_name }}
-          docker push chatmq/cwebchat:${{ github.ref_name }}
+            All images are available at `${{ env.REGISTRY }}`:
+
+            ```bash
+            # Pull all services
+            docker pull ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-cserv:${{ github.ref_name }}
+            docker pull ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-cdata:${{ github.ref_name }}
+            docker pull ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-cllm:${{ github.ref_name }}
+            docker pull ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-cingest:${{ github.ref_name }}
+            docker pull ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-c-mcp-router:${{ github.ref_name }}
+            docker pull ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-c-mcp-github:${{ github.ref_name }}
+            docker pull ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-cwebchat:${{ github.ref_name }}
+            ```
+
+            ### Changes
+
+            ${{ steps.changelog.outputs.content }}
+          draft: false
+          prerelease: ${{ contains(github.ref_name, '-') }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

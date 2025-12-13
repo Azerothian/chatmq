@@ -4,7 +4,27 @@ import type {
   KBDocumentStatus,
   KBChunkMetadata,
   EmbeddingResponse,
+  RPCResponse,
 } from "@chatmq/shared";
+
+/**
+ * Helper to make RPC calls through cserv's RPC proxy
+ */
+async function rpcCall<T>(
+  socket: AGClientSocket,
+  method: string,
+  params: unknown
+): Promise<T> {
+  const response = (await socket.invoke("rpc", { method, params })) as RPCResponse<T>;
+
+  if (!response.success) {
+    const error = new Error(response.error?.message || `RPC call failed: ${method}`);
+    (error as Error & { code?: string }).code = response.error?.code;
+    throw error;
+  }
+
+  return response.data as T;
+}
 
 /**
  * Client for making RPC calls to cdata and cllm via cserv
@@ -17,10 +37,9 @@ export class DataClient {
    * Calls cdata via cserv
    */
   async getDocumentForProcessing(documentId: string): Promise<KBDocument> {
-    const result = await this.socket.invoke("data.kb.internal.document.get", {
+    return rpcCall<KBDocument>(this.socket, "data.kb.internal.document.get", {
       documentId,
     });
-    return result as KBDocument;
   }
 
   /**
@@ -36,7 +55,7 @@ export class DataClient {
       totalTokens?: number;
     }
   ): Promise<void> {
-    await this.socket.invoke("data.kb.internal.document.updateStatus", {
+    await rpcCall<void>(this.socket, "data.kb.internal.document.updateStatus", {
       documentId,
       status,
       ...updates,
@@ -57,12 +76,15 @@ export class DataClient {
       metadata: KBChunkMetadata;
     }>
   ): Promise<{ insertedCount: number }> {
-    const result = await this.socket.invoke("data.kb.internal.chunk.createBatch", {
-      documentId,
-      userId,
-      chunks,
-    });
-    return result as { insertedCount: number };
+    return rpcCall<{ insertedCount: number }>(
+      this.socket,
+      "data.kb.internal.chunk.createBatch",
+      {
+        documentId,
+        userId,
+        chunks,
+      }
+    );
   }
 
   /**
@@ -70,9 +92,8 @@ export class DataClient {
    * Calls cllm via cserv
    */
   async getEmbeddings(texts: string[]): Promise<EmbeddingResponse> {
-    const result = await this.socket.invoke("embeddings.create", {
+    return rpcCall<EmbeddingResponse>(this.socket, "embeddings.create", {
       input: texts,
     });
-    return result as EmbeddingResponse;
   }
 }

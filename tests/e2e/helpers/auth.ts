@@ -60,3 +60,35 @@ export async function isAuthenticated(page: Page): Promise<boolean> {
     return false;
   }
 }
+
+/**
+ * Wait for socket connection to be established
+ * The app shows "Connected" status when socket is connected
+ */
+export async function waitForConnection(page: Page, timeout = 10000) {
+  // Wait for the "Connected" text to appear in the connection status indicator
+  await page.waitForSelector('text=Connected', { timeout });
+}
+
+/**
+ * Wait for page to be fully loaded with socket connection
+ */
+export async function waitForAppReady(page: Page, timeout = 30000) {
+  // Wait for socket connection
+  await waitForConnection(page, timeout);
+
+  // Wait for the sidebar to fully load - either conversation list or KB list should be visible
+  // The new-conversation button appears after the conversation list loads
+  try {
+    await page.waitForSelector(
+      '[data-testid="new-conversation"], [data-testid="kb-upload-button"], [data-testid="conversation-list"]',
+      { timeout: timeout }
+    );
+  } catch {
+    // If sidebar elements don't load, that's okay - might be loading
+    console.warn('Sidebar elements not found within timeout, continuing...');
+  }
+
+  // Give React a moment to re-render after connection
+  await page.waitForTimeout(500);
+}

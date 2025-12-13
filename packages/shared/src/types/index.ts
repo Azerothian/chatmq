@@ -9,6 +9,8 @@ export interface UserContext {
   email?: string;
   permissions?: string[];
   anonymous?: boolean;
+  /** Whether this context represents a registered service (for service-to-service calls) */
+  isService?: boolean;
 }
 
 export interface RPCRequest<T = unknown> {

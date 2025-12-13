@@ -19,7 +19,7 @@ interface CreateConversationParams {
 interface UpdateConversationParams {
   method: string;
   params: {
-    conversationId: string;
+    id: string;
     title?: string;
     status?: "active" | "archived";
   };
@@ -67,12 +67,12 @@ export function useConversations() {
     update: (conversationId: string, updates: { title?: string; status?: "active" | "archived" }) =>
       updateMutation.mutate({
         method: "data.conversation.update",
-        params: { conversationId, ...updates },
+        params: { id: conversationId, ...updates },
       }),
     archive: (conversationId: string) =>
       updateMutation.mutate({
         method: "data.conversation.update",
-        params: { conversationId, status: "archived" },
+        params: { id: conversationId, status: "archived" },
       }),
     isCreating: createMutation.isPending,
     isUpdating: updateMutation.isPending,

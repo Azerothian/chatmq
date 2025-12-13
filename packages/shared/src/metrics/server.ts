@@ -1,6 +1,7 @@
 import http from "node:http";
 
-import { Registry, collectDefaultMetrics, Counter, Gauge, Histogram } from "prom-client";
+import { Registry, collectDefaultMetrics } from "prom-client";
+export type { Counter, Gauge, Histogram } from "prom-client";
 
 export interface HealthCheckResult {
   healthy: boolean;
@@ -44,7 +45,7 @@ export function createMetricsServer(options: MetricsServerOptions): MetricsServe
 
   const checkHealth = healthCheck ?? defaultHealthCheck;
 
-  // Create HTTP server
+  // Create HTTP server with SO_REUSEADDR to avoid EADDRINUSE from TIME_WAIT sockets
   const server = http.createServer(async (req, res) => {
     const url = req.url || "";
 

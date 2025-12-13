@@ -77,6 +77,21 @@ app.prepare().then(async () => {
   const httpServer = createServer(async (req, res) => {
     try {
       const parsedUrl = parse(req.url!, true);
+
+      // Health endpoint for e2e tests - verifies cserv connection
+      if (parsedUrl.pathname === "/api/health") {
+        const isConnected = scSocket !== null && scSocket.state === "open";
+        res.setHeader("Content-Type", "application/json");
+        if (isConnected) {
+          res.statusCode = 200;
+          res.end(JSON.stringify({ status: "healthy", cserv: "connected" }));
+        } else {
+          res.statusCode = 503;
+          res.end(JSON.stringify({ status: "unhealthy", cserv: "disconnected" }));
+        }
+        return;
+      }
+
       await handle(req, res, parsedUrl);
     } catch (err) {
       console.error("Error handling request:", err);
@@ -110,6 +125,7 @@ app.prepare().then(async () => {
 
     // Extract auth token from handshake
     const token = socket.handshake.auth?.token as string | undefined;
+    console.log("[cwebchat] Auth token present:", !!token, token ? `(${token.substring(0, 20)}...)` : "(none)");
 
     // Ensure cserv connection
     if (!scSocket) {
@@ -150,10 +166,19 @@ app.prepare().then(async () => {
           };
         }
 
-        console.log(`[cwebchat] Forwarding RPC: ${rpcRequest.method}`);
+        console.log(`[cwebchat] Forwarding RPC: ${rpcRequest.method}, hasToken: ${!!rpcRequest.token}`);
 
-        // Forward RPC request to cserv
-        const response = await scSocket!.invoke("rpc", rpcRequest);
+        let response: unknown;
+
+        // Handle cserv built-in procedures directly (not via RPC)
+        if (rpcRequest.method === "discover") {
+          // discover is a built-in cserv procedure - wrap response in RPC format
+          const discoverResult = await scSocket!.invoke("discover", rpcRequest.params);
+          response = { success: true, data: discoverResult };
+        } else {
+          // Forward as RPC request to cserv
+          response = await scSocket!.invoke("rpc", rpcRequest);
+        }
 
         // Send response back to browser client
         if (callback) {

@@ -15,6 +15,8 @@ import { DataClient } from "./rpc/data-client.js";
 let redisConnection: Redis | null = null;
 // cserv connection checker for health check
 let checkCservConnection: (() => boolean) | null = null;
+// BullMQ worker for health check
+let ingestWorker: Worker<KBIngestionJob> | null = null;
 
 // Function definitions to register on cserv
 const functions: FunctionRegistration[] = [
@@ -44,7 +46,7 @@ async function createIngestService(config: IngestConfig): Promise<{
   console.warn("[cingest] Connected to Redis");
 
   // Create queue reference for metrics
-  let ingestQueue: Queue<KBIngestionJob>;
+  const ingestQueue: Queue<KBIngestionJob> | null = null;
 
   // Initialize metrics server with health check
   const { registry } = createMetricsServer({
@@ -91,6 +93,22 @@ async function createIngestService(config: IngestConfig): Promise<{
         }
       }
 
+      // Check BullMQ worker status
+      if (ingestWorker) {
+        if (ingestWorker.isRunning()) {
+          details.worker = "running";
+        } else if (ingestWorker.isPaused()) {
+          details.worker = "paused";
+          healthy = false;
+        } else {
+          details.worker = "stopped";
+          healthy = false;
+        }
+      } else {
+        details.worker = "not_initialized";
+        healthy = false;
+      }
+
       return { healthy, details };
     },
   });
@@ -131,6 +149,7 @@ async function createIngestService(config: IngestConfig): Promise<{
   const queue = createKBIngestionQueue(redis);
   ingestQueue = queue; // Store for health check metrics
   const worker = createKBIngestionWorker(redis, dataClient, config);
+  ingestWorker = worker; // Store for health check
   console.warn("[cingest] KB ingestion queue and worker initialized");
 
   // Track worker events for metrics

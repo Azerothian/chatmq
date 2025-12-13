@@ -61,6 +61,13 @@ export function hasPermission(userContext: UserContext, permission: string): boo
     return true;
   }
 
+  // Special case: "service" permission is granted to registered services
+  // Services are identified by having a service name in their context (not a user ID)
+  // This allows service-to-service calls for internal functions
+  if (permission === "service" && userContext.isService) {
+    return true;
+  }
+
   // Get permissions from context (can be in permissions array or roles array)
   const userPermissions = [
     ...(userContext.permissions || []),
@@ -84,8 +91,13 @@ export function hasAllPermissions(
 
 /**
  * Check if a user is authenticated (not anonymous)
+ * Services are considered "authenticated" for the purposes of authorization
  */
 export function isAuthenticated(userContext: UserContext): boolean {
+  // Services are considered authenticated
+  if (userContext.isService) {
+    return true;
+  }
   return !userContext.anonymous && userContext.userId !== "anonymous";
 }
 

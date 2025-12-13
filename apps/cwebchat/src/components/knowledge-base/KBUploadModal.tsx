@@ -125,14 +125,20 @@ export function KBUploadModal({ isOpen, onClose }: KBUploadModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
-      onClick={handleClose}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
       data-testid="kb-upload-modal"
+      role="dialog"
+      aria-modal="true"
+      onClick={(e) => {
+        // Only close if clicking directly on the backdrop (this element)
+        if (e.target === e.currentTarget) {
+          handleClose();
+        }
+      }}
     >
-      {/* Modal content - stop propagation to prevent closing when clicking inside */}
+      {/* Modal content */}
       <div
-        className="relative bg-white rounded-lg shadow-xl w-full max-w-md mx-4"
-        onClick={(e) => e.stopPropagation()}
+        className="relative bg-white rounded-lg shadow-xl w-full max-w-md"
         data-testid="kb-upload-modal-content"
       >
         {/* Header */}
@@ -154,6 +160,7 @@ export function KBUploadModal({ isOpen, onClose }: KBUploadModalProps) {
           {(["file", "url", "text"] as UploadTab[]).map((tab) => (
             <button
               key={tab}
+              data-testid={`kb-upload-tab-${tab}`}
               onClick={() => setActiveTab(tab)}
               className={`flex-1 px-4 py-2 text-sm font-medium capitalize ${
                 activeTab === tab
@@ -276,6 +283,7 @@ export function KBUploadModal({ isOpen, onClose }: KBUploadModalProps) {
             <button
               type="button"
               onClick={handleClose}
+              data-testid="kb-upload-cancel"
               className="px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-md"
               disabled={isIngesting}
             >
@@ -283,6 +291,7 @@ export function KBUploadModal({ isOpen, onClose }: KBUploadModalProps) {
             </button>
             <button
               type="submit"
+              data-testid="kb-upload-submit"
               disabled={!isValid() || isIngesting}
               className="px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md disabled:opacity-50 disabled:cursor-not-allowed"
             >
