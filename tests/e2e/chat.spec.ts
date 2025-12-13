@@ -1,8 +1,6 @@
 import { test, expect } from '@playwright/test';
 
 test.describe('Chat', () => {
-  test.use({ storageState: 'auth-state.json' });
-
   test('user can send message and receive response', async ({ page }) => {
     await page.goto('/chat');
     await page.click('[data-testid="new-conversation"]');

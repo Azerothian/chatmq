@@ -1,8 +1,6 @@
 import { test, expect } from '@playwright/test';
 
 test.describe('Conversations', () => {
-  test.use({ storageState: 'auth-state.json' });
-
   test('user can create new conversation', async ({ page }) => {
     await page.goto('/chat');
     await page.screenshot({ path: 'images/conversations/01-chat-page.png' });

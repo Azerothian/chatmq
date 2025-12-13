@@ -1,7 +1,7 @@
 {
-  "id": "chatmq-test",
-  "realm": "chatmq-test",
-  "displayName": "ChatMQ Test Realm",
+  "id": "chatmq",
+  "realm": "chatmq",
+  "displayName": "ChatMQ",
   "enabled": true,
   "sslRequired": "none",
   "registrationAllowed": true,
@@ -10,10 +10,10 @@
   "bruteForceProtected": false,
   "clients": [
     {
-      "clientId": "chatmq-web",
+      "clientId": "chatmq",
       "enabled": true,
       "publicClient": false,
-      "secret": "test-client-secret",
+      "secret": "chatmq-secret",
       "redirectUris": ["http://localhost:3000/*"],
       "webOrigins": ["http://localhost:3000"],
       "standardFlowEnabled": true,

@@ -1,8 +1,6 @@
 import { test, expect } from '@playwright/test';
 
 test.describe('MCP Tools', () => {
-  test.use({ storageState: 'auth-state.json' });
-
   test('MCP servers displayed in UI', async ({ page }) => {
     await page.goto('/chat');
 

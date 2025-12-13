@@ -1,9 +1,6 @@
 import { test, expect } from '@playwright/test';
-import path from 'path';
 
 test.describe('Knowledge Base', () => {
-  test.use({ storageState: 'auth-state.json' });
-
   test.describe('Navigation', () => {
     test('user can switch between Conversations and Knowledge Base tabs', async ({ page }) => {
       await page.goto('/chat');

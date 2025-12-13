@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@chatmq/shared": "workspace:*",
+    "dotenv": "^17.2.3",
     "jsonwebtoken": "^9.0.3",
     "jwks-rsa": "^3.2.0",
     "socketcluster-server": "^19.2.2"

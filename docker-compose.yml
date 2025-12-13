@@ -14,14 +14,11 @@ services:
       retries: 5
 
   # MongoDB 8.2 with replica set for vector search support
+  # Note: Using noauth mode for development. For production, use keyFile with replica sets.
   mongodb:
     image: mongodb/mongodb-community-server:8.2.0-ubi9
     ports:
       - "27017:27017"
-    environment:
-      MONGO_INITDB_ROOT_USERNAME: chatmq
-      MONGO_INITDB_ROOT_PASSWORD: chatmq_dev
-      MONGO_INITDB_DATABASE: chatmq
     command: mongod --replSet rs0 --bind_ip_all
     volumes:
       - mongodb_data:/data/db
@@ -31,19 +28,20 @@ services:
       timeout: 5s
       retries: 5
 
-  # Initialize MongoDB replica set
+  # Initialize MongoDB replica set (use localhost for host-based access)
   mongodb-init:
     image: mongodb/mongodb-community-server:8.2.0-ubi9
     depends_on:
       mongodb:
         condition: service_healthy
+    network_mode: host
     entrypoint: >
-      mongosh --host mongodb --eval "
+      mongosh --host localhost --eval "
         try {
           rs.status();
           print('Replica set already initialized');
         } catch(e) {
-          rs.initiate({_id: 'rs0', members: [{_id: 0, host: 'mongodb:27017'}]});
+          rs.initiate({_id: 'rs0', members: [{_id: 0, host: 'localhost:27017'}]});
           print('Replica set initialized');
         }
       "

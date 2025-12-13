@@ -1,8 +1,6 @@
 import { test, expect } from '@playwright/test';
 
 test.describe('Error Handling', () => {
-  test.use({ storageState: 'auth-state.json' });
-
   test('network error shows reconnecting status', async ({ page }) => {
     await page.goto('/chat');
 

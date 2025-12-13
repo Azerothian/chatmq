@@ -1,10 +1,20 @@
-import { chromium, FullConfig } from '@playwright/test';
+import { exec } from 'child_process';
+import fs from 'fs';
+import path from 'path';
+import { promisify } from 'util';
 
-async function globalSetup(config: FullConfig) {
+import { chromium } from '@playwright/test';
+
+const execAsync = promisify(exec);
+
+async function globalSetup() {
   console.log('Starting global setup...');
 
   // Wait for services to be healthy
   await waitForServices();
+
+  // Import Keycloak realm for testing
+  await setupKeycloakRealm();
 
   // Seed test data
   await seedTestData();
@@ -38,7 +48,7 @@ async function globalSetup(config: FullConfig) {
     await page.waitForTimeout(1000); // Give session time to establish
 
     // Save auth state (cookies, localStorage) - save relative to tests/e2e directory
-    const authStatePath = require('path').join(__dirname, 'auth-state.json');
+    const authStatePath = path.join(__dirname, 'auth-state.json');
     await page.context().storageState({ path: authStatePath });
     console.log('Auth state saved successfully to:', authStatePath);
   } catch (error) {
@@ -75,7 +85,7 @@ async function waitForServices() {
           console.log(`${service.name} is healthy`);
           break;
         }
-      } catch (error) {
+      } catch {
         // Service not yet available
       }
       await new Promise((r) => setTimeout(r, 2000));
@@ -91,6 +101,38 @@ async function seedTestData() {
   // This would typically make API calls to seed the database
   // For now, we'll just log that it completed
   console.log('Test data seeded');
+}
+
+async function setupKeycloakRealm() {
+  console.log('Setting up Keycloak realm...');
+
+  const realmFile = path.join(__dirname, 'fixtures', 'keycloak-realm.json');
+  const realmConfig = JSON.parse(fs.readFileSync(realmFile, 'utf-8'));
+  const realmName = realmConfig.realm;
+
+  try {
+    // Check if realm already exists
+    const checkCmd = `docker exec chatmq-keycloak-1 /opt/keycloak/bin/kcadm.sh get realms/${realmName} --server http://localhost:8080 --realm master --user admin --password admin 2>&1`;
+    try {
+      await execAsync(checkCmd);
+      console.log(`Realm ${realmName} already exists`);
+      return;
+    } catch {
+      // Realm doesn't exist, continue to create it
+    }
+
+    // Copy realm file to container and import
+    const containerPath = `/tmp/keycloak-realm.json`;
+    await execAsync(`docker cp ${realmFile} chatmq-keycloak-1:${containerPath}`);
+
+    const importCmd = `docker exec chatmq-keycloak-1 /opt/keycloak/bin/kcadm.sh create realms -f ${containerPath} --server http://localhost:8080 --realm master --user admin --password admin`;
+    await execAsync(importCmd);
+
+    console.log(`Realm ${realmName} created successfully`);
+  } catch (error) {
+    console.error('Failed to setup Keycloak realm:', error);
+    throw error;
+  }
 }
 
 export default globalSetup;
