@@ -1,7 +1,6 @@
 import http from "node:http";
 
 import { Registry, collectDefaultMetrics } from "prom-client";
-export type { Counter, Gauge, Histogram } from "prom-client";
 
 export interface HealthCheckResult {
   healthy: boolean;
