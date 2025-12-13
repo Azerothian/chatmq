@@ -124,16 +124,17 @@ export function KBUploadModal({ isOpen, onClose }: KBUploadModalProps) {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center" data-testid="kb-upload-modal">
-      {/* Backdrop */}
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
+      onClick={handleClose}
+      data-testid="kb-upload-modal"
+    >
+      {/* Modal content - stop propagation to prevent closing when clicking inside */}
       <div
-        className="absolute inset-0 bg-black/50"
-        onClick={handleClose}
-        data-testid="kb-upload-modal-backdrop"
-      />
-
-      {/* Modal - z-index higher than backdrop */}
-      <div className="relative z-10 bg-white rounded-lg shadow-xl w-full max-w-md mx-4" data-testid="kb-upload-modal-content">
+        className="relative bg-white rounded-lg shadow-xl w-full max-w-md mx-4"
+        onClick={(e) => e.stopPropagation()}
+        data-testid="kb-upload-modal-content"
+      >
         {/* Header */}
         <div className="flex items-center justify-between p-4 border-b">
           <h2 className="text-lg font-semibold">Add Document</h2>

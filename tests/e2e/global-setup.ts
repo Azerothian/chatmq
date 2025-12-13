@@ -25,13 +25,24 @@ async function globalSetup() {
 
   try {
     // Login via custom login page -> Keycloak OAuth flow
-    // 1. Go to login page (auto-redirects to Keycloak)
+    // 1. Go to login page
     console.log('Navigating to login page...');
     await page.goto('http://localhost:3000/login');
 
+    // Wait for page to hydrate and either auto-redirect or show button
+    console.log('Waiting for login button or Keycloak redirect...');
+    try {
+      // First try to wait for automatic redirect (useEffect)
+      await page.waitForURL(/\/realms\/.*\/protocol\/openid-connect\/auth/, { timeout: 5000 });
+    } catch {
+      // If no auto-redirect, click the login button
+      console.log('Clicking login button...');
+      await page.click('[data-testid="login-button"]');
+    }
+
     // 2. Wait for redirect to Keycloak login page
     console.log('Waiting for Keycloak login page...');
-    await page.waitForURL(/\/realms\/.*\/protocol\/openid-connect\/auth/, { timeout: 20000 });
+    await page.waitForURL(/\/realms\/.*\/protocol\/openid-connect\/auth/, { timeout: 15000 });
 
     // 3. Fill Keycloak login form
     console.log('Filling Keycloak login form...');

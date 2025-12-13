@@ -25,9 +25,9 @@ create_cwebchat_env() {
   cat > "$env_file" << 'EOF'
 NEXTAUTH_URL=http://localhost:3000
 NEXTAUTH_SECRET=test-secret-key-for-e2e-testing
-KEYCLOAK_ID=chatmq-web
-KEYCLOAK_SECRET=test-client-secret
-KEYCLOAK_ISSUER=http://localhost:8080/realms/chatmq-test
+KEYCLOAK_ID=chatmq
+KEYCLOAK_SECRET=chatmq-secret
+KEYCLOAK_ISSUER=http://localhost:8080/realms/chatmq
 EOF
 }
 
@@ -162,7 +162,8 @@ create_cwebchat_env
 echo -e "${YELLOW}Starting applications...${NC}"
 
 # Start cserv first - it's the central message broker
-pnpm --filter @chatmq/cserv dev > /dev/null 2>&1 &
+# Use dotenv-cli to ensure environment variables are loaded
+pnpm dotenv -e .env.test -- pnpm --filter @chatmq/cserv dev > /dev/null 2>&1 &
 CSERV_PID=$!
 
 # Wait for cserv to be ready before starting dependent services
@@ -171,11 +172,11 @@ echo -e "${YELLOW}Waiting for cserv to be ready...${NC}"
 wait_for_url "http://localhost:9091/health" "cserv" 30
 
 # Start services that connect to cserv
-pnpm --filter @chatmq/cdata dev > /dev/null 2>&1 &
+pnpm dotenv -e .env.test -- pnpm --filter @chatmq/cdata dev > /dev/null 2>&1 &
 CDATA_PID=$!
-pnpm --filter @chatmq/cllm dev > /dev/null 2>&1 &
+pnpm dotenv -e .env.test -- pnpm --filter @chatmq/cllm dev > /dev/null 2>&1 &
 CLLM_PID=$!
-pnpm --filter @chatmq/cingest dev > /dev/null 2>&1 &
+pnpm dotenv -e .env.test -- pnpm --filter @chatmq/cingest dev > /dev/null 2>&1 &
 CINGEST_PID=$!
 
 # Wait for services to be healthy (connected to cserv)
@@ -185,7 +186,7 @@ wait_for_service_healthy "http://localhost:9090/health" "cllm" 30
 wait_for_service_healthy "http://localhost:9093/health" "cingest" 30
 
 # Start cwebchat with Socket.io server (full real-time features)
-pnpm --filter @chatmq/cwebchat dev:socket > /dev/null 2>&1 &
+pnpm dotenv -e .env.test -- pnpm --filter @chatmq/cwebchat dev:socket > /dev/null 2>&1 &
 CWEBCHAT_PID=$!
 
 # Wait for applications to be ready (poll instead of fixed sleep)
