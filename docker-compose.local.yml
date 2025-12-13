@@ -1,0 +1,193 @@
+# Local development docker-compose using locally built images
+# Usage:
+#   1. Build images: docker compose -f docker-compose.local.yml build
+#   2. Start stack:  docker compose -f docker-compose.yml -f docker-compose.local.yml up -d
+#   3. View logs:    docker compose -f docker-compose.yml -f docker-compose.local.yml logs -f
+
+x-common-env: &common-env
+  NODE_ENV: production
+  CSERV_HOST: cserv
+  CSERV_PORT: 8000
+
+services:
+  # ============================================
+  # Core Services
+  # ============================================
+
+  cserv:
+    build:
+      context: .
+      dockerfile: apps/cserv/Dockerfile
+    image: chatmq-cserv:local
+    ports:
+      - "8000:8000"
+    environment:
+      <<: *common-env
+      PORT: 8000
+      KEYCLOAK_URL: http://keycloak:8080
+      KEYCLOAK_REALM: chatmq
+      METRICS_PORT: 9100
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:9100/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - chatmq
+
+  cdata:
+    build:
+      context: .
+      dockerfile: apps/cdata/Dockerfile
+    image: chatmq-cdata:local
+    environment:
+      <<: *common-env
+      MONGODB_URI: mongodb://mongodb:27017/chatmq?replicaSet=rs0&directConnection=true
+      POSTGRES_URI: postgresql://chatmq:chatmq_dev@postgres:5432/chatmq
+      METRICS_PORT: 9101
+    depends_on:
+      mongodb-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      cserv:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:9101/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - chatmq
+
+  cllm:
+    build:
+      context: .
+      dockerfile: apps/cllm/Dockerfile
+    image: chatmq-cllm:local
+    environment:
+      <<: *common-env
+      REDIS_URL: redis://redis:6379
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      METRICS_PORT: 9102
+    depends_on:
+      redis:
+        condition: service_healthy
+      cserv:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:9102/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - chatmq
+
+  cingest:
+    build:
+      context: .
+      dockerfile: apps/cingest/Dockerfile
+    image: chatmq-cingest:local
+    environment:
+      <<: *common-env
+      REDIS_URL: redis://redis:6379
+      DOCLING_URL: http://docling:5001
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      METRICS_PORT: 9103
+    depends_on:
+      redis:
+        condition: service_healthy
+      cserv:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:9103/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - chatmq
+
+  # ============================================
+  # MCP Services
+  # ============================================
+
+  c-mcp-router:
+    build:
+      context: .
+      dockerfile: apps/c-mcp-router/Dockerfile
+    image: chatmq-c-mcp-router:local
+    environment:
+      <<: *common-env
+    depends_on:
+      cserv:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - chatmq
+
+  c-mcp-github:
+    build:
+      context: .
+      dockerfile: apps/c-mcp-github/Dockerfile
+    image: chatmq-c-mcp-github:local
+    environment:
+      <<: *common-env
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+    depends_on:
+      cserv:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - chatmq
+
+  # ============================================
+  # Web Frontend
+  # ============================================
+
+  cwebchat:
+    build:
+      context: .
+      dockerfile: apps/cwebchat/Dockerfile
+    image: chatmq-cwebchat:local
+    ports:
+      - "3000:3000"
+    environment:
+      <<: *common-env
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+      NEXTAUTH_URL: http://localhost:3000
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:-dev-secret-change-in-production}
+      KEYCLOAK_ID: chatmq
+      KEYCLOAK_SECRET: ${KEYCLOAK_SECRET:-}
+      KEYCLOAK_ISSUER: http://localhost:8080/realms/chatmq
+    depends_on:
+      cserv:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+    networks:
+      - chatmq
+
+networks:
+  chatmq:
+    driver: bridge
