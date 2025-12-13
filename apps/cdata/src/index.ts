@@ -51,8 +51,8 @@ interface DataConfig {
 }
 
 // Metrics (will be initialized in createClient)
-let _dbOperationsTotal: Counter;
-let _dbErrorsTotal: Counter;
+let dbOperationsTotal: Counter;
+let dbErrorsTotal: Counter;
 
 // DB connections for health check
 let mongoConnection: MongoClient | null = null;

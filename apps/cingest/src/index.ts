@@ -46,7 +46,7 @@ async function createIngestService(config: IngestConfig): Promise<{
   console.warn("[cingest] Connected to Redis");
 
   // Create queue reference for metrics
-  const ingestQueue: Queue<KBIngestionJob> | null = null;
+  let ingestQueue: Queue<KBIngestionJob> | null = null;
 
   // Initialize metrics server with health check
   const { registry } = createMetricsServer({
